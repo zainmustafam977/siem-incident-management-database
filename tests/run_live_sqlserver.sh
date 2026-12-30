@@ -3,10 +3,11 @@
 # 00 -> 01 -> 02 -> 04 -> 03 and records every output. Used 2026-12-30 to
 # live-verify the package on SQL Server 2025 Developer in this workspace.
 set -u
-BASE="$HOME/workspace/your_files/siem-incident-management-database/professional"
+BASE="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$BASE/tests/live-output"
 mkdir -p "$OUT"
-SQLCMD="/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P SiemTest!2026#Db -C -b"
+: "${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD for your local test SQL Server}"
+SQLCMD="/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $MSSQL_SA_PASSWORD -C -b"
 
 # Sandbox workaround: engine stats /sys/fs/cgroup/memory.max which is masked here.
 mount -t tmpfs tmpfs /sys/fs/cgroup 2>/dev/null
