@@ -33,6 +33,17 @@ IF OBJECT_ID('dbo.incidents','U') IS NULL CREATE TABLE dbo.incidents (
   severity NVARCHAR(20) NOT NULL DEFAULT 'medium', status NVARCHAR(30) NOT NULL DEFAULT 'new',
   asset NVARCHAR(120) NULL, assignee NVARCHAR(120) NULL,
   created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(), updated_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME());
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='UQ_alerts_open_fingerprint')
+  CREATE UNIQUE INDEX UQ_alerts_open_fingerprint ON dbo.alerts(fingerprint)
+    WHERE fingerprint IS NOT NULL AND status <> 'closed';
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_alerts_risk')
+  ALTER TABLE dbo.alerts ADD CONSTRAINT CK_alerts_risk CHECK (risk_score BETWEEN 0 AND 100);
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_alerts_status')
+  ALTER TABLE dbo.alerts ADD CONSTRAINT CK_alerts_status
+    CHECK (status IN ('new','acknowledged','investigating','closed'));
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_incidents_status')
+  ALTER TABLE dbo.incidents ADD CONSTRAINT CK_incidents_status
+    CHECK (status IN ('new','triaged','investigating','contained','eradicated','recovered','closed'));
 IF OBJECT_ID('dbo.audit_log','U') IS NULL CREATE TABLE dbo.audit_log (
   id BIGINT IDENTITY(1,1) PRIMARY KEY, actor NVARCHAR(120) NOT NULL DEFAULT 'system',
   action NVARCHAR(120) NOT NULL, entity NVARCHAR(80) NULL, detail NVARCHAR(500) NULL,
@@ -56,6 +67,8 @@ async function initDb() {
         trustServerCertificate: true,
       },
       pool: { min: 0, max: 5 },
+      connectionTimeout: 10000,
+      requestTimeout: 30000,
     });
     await pool.request().batch(DDL);
     ready = true;
@@ -65,8 +78,9 @@ async function initDb() {
     console.error("Database not available yet, demo data only until it connects:", err.message);
     ready = false;
     if (!retryTimer) {
-      retryTimer = setInterval(async () => {
-        if (await initDb()) { clearInterval(retryTimer); retryTimer = null; }
+      retryTimer = setTimeout(async function retry() {
+        if (await initDb()) { retryTimer = null; }
+        else retryTimer = setTimeout(retry, 15000);
       }, 15000);
     }
     return false;
@@ -74,10 +88,27 @@ async function initDb() {
 }
 
 async function query(text, inputs = {}) {
-  const request = pool.request();
-  for (const [key, value] of Object.entries(inputs)) request.input(key, value);
-  const result = await request.query(text);
-  return result.recordset;
+  try {
+    const request = pool.request();
+    for (const [key, value] of Object.entries(inputs)) request.input(key, value);
+    const result = await request.query(text);
+    return result.recordset;
+  } catch (err) {
+    // Database lost mid-run: fall back to demo and reconnect in background.
+    if (ready) {
+      ready = false;
+      console.error("Database connection lost, demo data only until it reconnects:", err.message);
+      const old = pool; pool = null;
+      if (old) old.close().catch(() => {});
+      if (!retryTimer) {
+        retryTimer = setTimeout(async function retry() {
+          if (await initDb()) { retryTimer = null; }
+          else retryTimer = setTimeout(retry, 15000);
+        }, 5000);
+      }
+    }
+    throw err;
+  }
 }
 
 module.exports = {
