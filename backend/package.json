@@ -1,1 +1,18 @@
-{"dependencies":{"cors":"^2.8.5","express":"^4.19.2","mssql":"^11.0.1"},"description":"SIEM & Incident Management API — Express + Microsoft SQL Server (GearHost free tier for testing)","engines":{"node":">=18"},"main":"server.js","name":"siem-backend","scripts":{"start":"node server.js"},"version":"1.0.0"}
+{
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "mssql": "^11.0.1",
+    "oracledb": "^6.5.0"
+  },
+  "description": "SIEM API \u2014 Express + Oracle Autonomous Database (Always Free) / SQL Server",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "server.js",
+  "name": "siem-backend",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "version": "1.0.0"
+}

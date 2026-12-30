@@ -4,7 +4,7 @@
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
-const { sql, getPool, initDb, isReady } = require("./db");
+const { initDb, query, isReady, dbType } = require("./db");
 
 const app = express();
 app.use(cors());
@@ -36,14 +36,6 @@ const demo = {
   ],
 };
 
-async function query(text, inputs = {}) {
-  const pool = await getPool();
-  const req = pool.request();
-  for (const [k, v] of Object.entries(inputs)) req.input(k, v);
-  const result = await req.query(text);
-  return result.recordset;
-}
-
 async function audit(action, entity, detail) {
   if (!isReady()) return;
   try {
@@ -55,7 +47,7 @@ async function audit(action, entity, detail) {
 }
 
 app.get("/api/health", (req, res) =>
-  res.json({ ok: true, database: isReady() ? "sqlserver" : "demo-fallback", time: new Date().toISOString() })
+  res.json({ ok: true, database: dbType(), time: new Date().toISOString() })
 );
 
 app.get("/api/dashboard", async (req, res) => {
@@ -81,7 +73,7 @@ app.get("/api/dashboard", async (req, res) => {
       (SELECT COUNT(*) FROM dbo.security_events) AS events`);
   const alerts = await query("SELECT TOP 10 * FROM dbo.alerts ORDER BY risk_score DESC");
   const incidents = await query("SELECT TOP 10 * FROM dbo.incidents ORDER BY id DESC");
-  res.json({ source: "sqlserver", ...counts, alerts, incidents });
+  res.json({ source: dbType(), ...counts, alerts, incidents });
 });
 
 const list = (table, demoRows, order = "id DESC") => async (req, res) => {
@@ -105,7 +97,7 @@ app.post("/api/alerts/:id/status", async (req, res) => {
   await query("UPDATE dbo.alerts SET status=@s, updated_at=SYSUTCDATETIME() WHERE id=@id",
     { s: status, id: parseInt(req.params.id, 10) });
   await audit("alert.status", "alerts", `#${req.params.id} -> ${status}`);
-  res.json({ ok: true, source: "sqlserver" });
+  res.json({ ok: true, source: dbType() });
 });
 
 const FLOW = ["new", "triaged", "investigating", "contained", "eradicated", "recovered", "closed"];
@@ -120,7 +112,7 @@ app.post("/api/incidents/:id/transition", async (req, res) => {
   await query("UPDATE dbo.incidents SET status=@s, updated_at=SYSUTCDATETIME() WHERE id=@id",
     { s: status, id: parseInt(req.params.id, 10) });
   await audit("incident.transition", "incidents", `#${req.params.id} -> ${status}`);
-  res.json({ ok: true, source: "sqlserver" });
+  res.json({ ok: true, source: dbType() });
 });
 
 // Ingestion simulator with fingerprint deduplication (mirrors usp_CreateAlert)
