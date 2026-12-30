@@ -5,73 +5,107 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SIEM Incident Management Console</title>
 <style>
-  * { box-sizing: border-box; margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
-  body { background: radial-gradient(1200px 600px at 80% -10%, #123a6d 0%, transparent 60%),
-         radial-gradient(900px 500px at -10% 110%, #3b1163 0%, transparent 55%), #050b18;
-         color: #e6f0ff; min-height: 100vh; padding: 22px; }
-  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-  h1 { font-size: 26px; background: linear-gradient(90deg,#22d3ee,#a78bfa,#34d399);
-       -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .sub { color: #8fb3d9; font-size: 13px; margin-top: 4px; }
-  .badge { padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
-           background: rgba(52,211,153,.15); color: #34d399; border: 1px solid rgba(52,211,153,.4); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 14px; margin: 20px 0; }
-  .kpi { border-radius: 16px; padding: 18px; background: rgba(255,255,255,.05);
-         border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(8px);
-         box-shadow: 0 8px 30px rgba(0,0,0,.35); transition: transform .2s; }
-  .kpi:hover { transform: translateY(-3px); }
-  .kpi .n { font-size: 34px; font-weight: 800; }
-  .kpi .l { color: #8fb3d9; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
-  .cyan .n { color:#22d3ee } .red .n { color:#f87171 } .violet .n { color:#a78bfa }
-  .amber .n { color:#fbbf24 } .green .n { color:#34d399 } .pink .n { color:#f472b6 }
-  .cols { display: grid; grid-template-columns: repeat(auto-fit,minmax(340px,1fr)); gap: 14px; }
-  .card { border-radius: 16px; padding: 18px; background: rgba(255,255,255,.045);
-          border: 1px solid rgba(255,255,255,.09); backdrop-filter: blur(8px); }
-  .card h2 { font-size: 16px; margin-bottom: 12px; color: #bfe0ff; }
-  .row { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0;
-         border-bottom: 1px solid rgba(255,255,255,.06); font-size: 13.5px; }
-  .row:last-child { border-bottom: none; }
-  .muted { color: #8fb3d9; font-size: 12px; }
-  .sev { font-weight: 800; text-transform: uppercase; font-size: 11px; }
-  .critical { color:#f87171 } .high { color:#fb923c } .medium { color:#fbbf24 } .low { color:#22d3ee }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
-  button { cursor: pointer; border: none; border-radius: 12px; padding: 11px 18px; font-weight: 700;
-           color: #04121f; background: linear-gradient(90deg,#22d3ee,#34d399); transition: filter .15s, transform .15s; }
-  button:hover { filter: brightness(1.12); transform: translateY(-1px); }
-  button.alt { background: linear-gradient(90deg,#a78bfa,#f472b6); color: #1b0630; }
-  button.warn { background: linear-gradient(90deg,#fbbf24,#fb923c); }
-  select { background: #0b1c33; color: #e6f0ff; border: 1px solid rgba(255,255,255,.2);
-           border-radius: 8px; padding: 4px 8px; font-size: 12px; }
-  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(80px);
-           background: linear-gradient(90deg,#0e7490,#6d28d9); padding: 13px 22px; border-radius: 14px;
-           font-weight: 700; opacity: 0; transition: all .3s; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
-  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-  footer { color:#5f7fa3; font-size:12px; margin-top:22px; text-align:center; }
+  /* Hand-crafted component system: each panel has its own character,
+     united by one palette and type scale. */
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Inter, 'Segoe UI', system-ui, sans-serif; color: #e8eef7;
+    background: #0a0f1a radial-gradient(900px 480px at 85% -10%, rgba(34,211,238,.14), transparent 60%),
+                radial-gradient(800px 520px at -10% 110%, rgba(167,139,250,.12), transparent 55%);
+    min-height: 100vh; padding: 26px clamp(14px, 3vw, 40px); }
+  /* Header: editorial masthead */
+  header { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; justify-content:space-between;
+    border-bottom: 1px solid rgba(255,255,255,.09); padding-bottom: 18px; }
+  .eyebrow { font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.32em;
+    text-transform:uppercase; color:#22d3ee; }
+  h1 { font-family:Fraunces, Georgia, serif; font-weight:700; font-size:clamp(28px,4vw,42px);
+    line-height:1.05; letter-spacing:-.01em; margin-top:6px; }
+  h1 em { font-style:italic; background:linear-gradient(90deg,#22d3ee,#a78bfa);
+    -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub { color:#93a7c4; font-size:13px; margin-top:8px; }
+  .sub b { color:#dbe7f7; font-weight:600; }
+  .badge { font-family:'JetBrains Mono',monospace; font-size:11.5px; font-weight:700;
+    padding:8px 14px; border-radius:999px; border:1px solid rgba(52,211,153,.45);
+    color:#34d399; background:rgba(52,211,153,.08); white-space:nowrap; }
+  /* KPI strip: asymmetric tiles, each with its own accent edge */
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(158px,1fr)); gap:12px; margin:22px 0 6px; }
+  .kpi { padding:16px 18px 14px; border-radius:14px; background:rgba(255,255,255,.035);
+    border:1px solid rgba(255,255,255,.08); border-top:3px solid var(--a,#22d3ee);
+    transition:transform .18s, background .18s; }
+  .kpi:hover { transform:translateY(-3px); background:rgba(255,255,255,.055); }
+  .kpi .n { font-family:'JetBrains Mono',monospace; font-size:32px; font-weight:700; color:var(--a,#22d3ee); }
+  .kpi .l { font-size:10.5px; letter-spacing:.18em; text-transform:uppercase; color:#8fa6c6; margin-top:2px; }
+  .cyan{--a:#22d3ee}.red{--a:#f87171}.violet{--a:#a78bfa}.amber{--a:#fbbf24}.green{--a:#34d399}.pink{--a:#f472b6}
+  /* Actions: pill buttons, each scenario its own gradient */
+  .actions { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0 22px; align-items:center; }
+  .actions .lbl { font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.24em;
+    text-transform:uppercase; color:#7288a8; margin-right:2px; }
+  button { cursor:pointer; border:none; border-radius:999px; padding:11px 20px; font:600 13.5px Inter,sans-serif;
+    color:#04121f; background:linear-gradient(90deg,#22d3ee,#34d399); transition:filter .15s,transform .15s; }
+  button:hover { filter:brightness(1.12); transform:translateY(-1px); }
+  button.alt { background:linear-gradient(90deg,#a78bfa,#f472b6); color:#1b0630; }
+  button.warn { background:linear-gradient(90deg,#fbbf24,#fb923c); }
+  button.ghost { background:transparent; color:#bcd2ee; border:1px solid rgba(255,255,255,.22); }
+  /* Panels: four distinct hand-built treatments */
+  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:16px; align-items:start; }
+  .card { padding:20px; }
+  .card h2 { display:flex; align-items:baseline; gap:10px; margin-bottom:14px; }
+  .card h2 .no { font-family:'JetBrains Mono',monospace; font-size:11px; color:#5f7fa3; }
+  .card-alerts { border-radius:18px; background:linear-gradient(180deg,rgba(248,113,113,.07),rgba(255,255,255,.02));
+    border:1px solid rgba(248,113,113,.22); }
+  .card-alerts h2 { font-family:Fraunces,serif; font-size:20px; color:#fecaca; }
+  .card-incidents { border-radius:6px 22px 6px 22px; background:rgba(167,139,250,.05);
+    border:1px solid rgba(167,139,250,.25); border-left:4px solid #a78bfa; }
+  .card-incidents h2 { font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:#ddd6fe; }
+  .card-events { border-radius:14px; background:#070d18; border:1px solid rgba(34,211,238,.2);
+    font-family:'JetBrains Mono',monospace; }
+  .card-events h2 { font-family:'JetBrains Mono',monospace; font-size:13px; letter-spacing:.2em;
+    text-transform:uppercase; color:#67e8f9; }
+  .card-events .row { font-size:12px; }
+  .card-assets { border-radius:22px 6px 22px 6px; background:rgba(52,211,153,.045);
+    border:1px dashed rgba(52,211,153,.35); }
+  .card-assets h2 { font-family:Fraunces,serif; font-style:italic; font-size:19px; color:#a7f3d0; }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:10px 0;
+    border-bottom:1px solid rgba(255,255,255,.06); font-size:13.5px; }
+  .row:last-child { border-bottom:none; }
+  .muted { color:#8fa6c6; font-size:12px; margin-top:2px; }
+  .sev { font-family:'JetBrains Mono',monospace; font-weight:700; text-transform:uppercase; font-size:11px; }
+  .critical{color:#f87171}.high{color:#fb923c}.medium{color:#fbbf24}.low{color:#22d3ee}
+  select { background:#0b1c33; color:#e6f0ff; border:1px solid rgba(255,255,255,.2);
+    border-radius:8px; padding:4px 8px; font-size:12px; margin-top:4px; }
+  #toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(80px);
+    background:linear-gradient(90deg,#0e7490,#6d28d9); padding:13px 22px; border-radius:14px;
+    font-weight:700; opacity:0; transition:all .3s; box-shadow:0 12px 40px rgba(0,0,0,.5); z-index:9; }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  footer { color:#5f7fa3; font-size:12px; margin-top:26px; text-align:center;
+    font-family:'JetBrains Mono',monospace; letter-spacing:.04em; }
+  @media (max-width:560px){ .cols{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1>🛡️ SIEM Incident Management Console</h1>
-    <div class="sub">Muhammad Zain (F2023266257) · Ghulam Abbas (F2023266690) · Supervisor: Shahzaib Mushtaq Shah</div>
+    <div class="eyebrow">Advanced Database Project · SQL Server</div>
+    <h1>SIEM <em>Incident Management</em> Console</h1>
+    <div class="sub"><b>Muhammad Zain</b> (F2023266257) · <b>Ghulam Abbas</b> (F2023266690) · Supervisor: <b>Shahzaib Mushtaq Shah</b></div>
   </div>
   <div class="badge" id="dbBadge">connecting…</div>
 </header>
 
 <div class="grid" id="kpis"></div>
 
-<div class="actions">
+<div class="actions"><span class="lbl">Ingestion simulator</span>
   <button onclick="simulate('malware')">▶ Simulate EDR malware</button>
   <button class="alt" onclick="simulate('brute_force')">▶ Simulate SSH brute force</button>
   <button class="warn" onclick="simulate('port_scan')">▶ Simulate port scan</button>
-  <button onclick="loadAll()">⟳ Refresh</button>
+  <button class="ghost" onclick="loadAll()">⟳ Refresh</button>
 </div>
 
 <div class="cols">
-  <div class="card"><h2>🚨 Alerts queue</h2><div id="alerts"></div></div>
-  <div class="card"><h2>🔥 Incidents</h2><div id="incidents"></div></div>
-  <div class="card"><h2>📡 Security events</h2><div id="events"></div></div>
-  <div class="card"><h2>🖥️ Assets</h2><div id="assets"></div></div>
+  <div class="card card-alerts"><h2><span class="no">01</span> Alerts queue</h2><div id="alerts"></div></div>
+  <div class="card card-incidents"><h2><span class="no">02</span> Incidents</h2><div id="incidents"></div></div>
+  <div class="card card-events"><h2><span class="no">03</span> Security events</h2><div id="events"></div></div>
+  <div class="card card-assets"><h2><span class="no">04</span> Assets</h2><div id="assets"></div></div>
 </div>
 
 <footer>Complete local setup — Console + API + SQL Server on your machine · Full 40-table advanced schema in the GitHub repository</footer>
