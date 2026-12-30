@@ -74,7 +74,7 @@
   <div class="card"><h2>🖥️ Assets</h2><div id="assets"></div></div>
 </div>
 
-<footer>Testing deployment — Frontend: Vercel · Backend: Render · Database: GearHost MS SQL Server · Full 40-table schema in the GitHub repository</footer>
+<footer>Complete local setup — Console + API + SQL Server on your machine · Full 40-table advanced schema in the GitHub repository</footer>
 <div id="toast"></div>
 
 <script>
@@ -83,7 +83,14 @@ const API = window.API_BASE || "";
 const $ = (id) => document.getElementById(id);
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show");
   setTimeout(() => t.classList.remove("show"), 3200); }
-async function api(path, opts) { const r = await fetch(API + path, opts); return r.json(); }
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sevClass = (v) => ["critical","high","medium","low"].includes(v) ? v : "low";
+async function api(path, opts) {
+  const r = await fetch(API + path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
 
 async function loadAll() {
   try {
@@ -100,46 +107,55 @@ async function loadAll() {
     const [alerts, incidents, events, assets] = await Promise.all([
       api("/api/alerts"), api("/api/incidents"), api("/api/events"), api("/api/assets")]);
     $("alerts").innerHTML = alerts.map(a => `
-      <div class="row"><div><b>${a.title}</b><div class="muted">${a.rule_name || ""} · ${a.mitre || ""} · ×${a.occurrences}</div></div>
-      <div style="text-align:right"><span class="sev ${a.severity}">${a.severity} ${a.risk_score}</span><br>
+      <div class="row"><div><b>${esc(a.title)}</b><div class="muted">${esc(a.rule_name)} · ${esc(a.mitre)} · ×${esc(a.occurrences)}</div></div>
+      <div style="text-align:right"><span class="sev ${sevClass(a.severity)}">${esc(a.severity)} ${esc(a.risk_score)}</span><br>
       <select onchange="alertStatus(${a.id}, this.value)">
         ${["new","acknowledged","investigating","closed"].map(s =>
           `<option ${s === a.status ? "selected" : ""}>${s}</option>`).join("")}
       </select></div></div>`).join("") || "<div class='muted'>No alerts</div>";
     $("incidents").innerHTML = incidents.map(i => `
-      <div class="row"><div><b>${i.number}</b> — ${i.title}
-      <div class="muted">${i.asset || ""} · ${i.assignee || "unassigned"}</div></div>
-      <div style="text-align:right"><span class="sev ${i.severity}">${i.priority}</span><br>
+      <div class="row"><div><b>${esc(i.number)}</b> — ${esc(i.title)}
+      <div class="muted">${esc(i.asset)} · ${esc(i.assignee || "unassigned")}</div></div>
+      <div style="text-align:right"><span class="sev ${sevClass(i.severity)}">${esc(i.priority)}</span><br>
       <select onchange="incidentTransition(${i.id}, this.value)">
         ${["new","triaged","investigating","contained","eradicated","recovered","closed"].map(s =>
           `<option ${s === i.status ? "selected" : ""}>${s}</option>`).join("")}
       </select></div></div>`).join("") || "<div class='muted'>No incidents</div>";
     $("events").innerHTML = events.slice(0, 8).map(e => `
-      <div class="row"><div><b>${e.event_type}</b><div class="muted">${e.source} · ${e.asset || ""} · ${e.message || ""}</div></div>
-      <span class="sev ${e.severity}">${e.severity}</span></div>`).join("");
+      <div class="row"><div><b>${esc(e.event_type)}</b><div class="muted">${esc(e.source)} · ${esc(e.asset)} · ${esc(e.message)}</div></div>
+      <span class="sev ${sevClass(e.severity)}">${esc(e.severity)}</span></div>`).join("") || "<div class='muted'>No events yet — run a simulation</div>";
     $("assets").innerHTML = assets.map(a => `
-      <div class="row"><div><b>${a.hostname}</b><div class="muted">${a.type} · ${a.department || ""}${a.internet_facing ? " · internet-facing" : ""}</div></div>
-      <span class="sev ${a.severity}">${a.severity}</span></div>`).join("");
+      <div class="row"><div><b>${esc(a.hostname)}</b><div class="muted">${esc(a.type)} · ${esc(a.department)}${a.internet_facing ? " · internet-facing" : ""}</div></div>
+      <span class="sev ${sevClass(a.severity)}">${esc(a.severity)}</span></div>`).join("") || "<div class='muted'>No assets in database yet</div>";
   } catch (e) { toast("Backend unreachable — check the API URL"); }
 }
 async function simulate(scenario) {
-  const r = await api("/api/simulate", { method: "POST",
-    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario }) });
-  toast(r.deduplicated ? "Detection: existing alert deduplicated (occurrence +1)"
-                       : "Detection: new alert created");
+  try {
+    const r = await api("/api/simulate", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario }) });
+    toast(r.deduplicated ? "Detection: existing alert deduplicated (occurrence +1)"
+                         : "Detection: new alert created");
+  } catch (e) { toast("Simulation failed: " + e.message); }
   loadAll();
 }
 async function alertStatus(id, status) {
-  await api(`/api/alerts/${id}/status`, { method: "POST",
-    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
-  toast(`Alert #${id} → ${status}`); loadAll();
+  try {
+    await api(`/api/alerts/${id}/status`, { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+    toast(`Alert #${id} → ${status}`);
+  } catch (e) { toast("Update failed: " + e.message); }
+  loadAll();
 }
 async function incidentTransition(id, status) {
-  await api(`/api/incidents/${id}/transition`, { method: "POST",
-    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
-  toast(`Incident #${id} → ${status}`); loadAll();
+  try {
+    await api(`/api/incidents/${id}/transition`, { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+    toast(`Incident #${id} → ${status}`);
+  } catch (e) { toast("Transition failed: " + e.message); }
+  loadAll();
 }
 loadAll();
+setInterval(loadAll, 15000);
 </script>
 </body>
 </html>
