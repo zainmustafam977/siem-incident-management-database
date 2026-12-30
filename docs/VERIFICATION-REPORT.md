@@ -59,8 +59,8 @@ was installed in this workspace and the full package was executed end to end:
 `05-advanced-optional`, every step exit code 0. Raw outputs are preserved in
 `tests/live-output/`.
 
-Test suite result: **23 checks PASS, final line `ALL TESTS PASSED`**, including
-13 negative cases the database itself refused (invalid state transition,
+Test suite result: **24 checks PASS, final line `ALL TESTS PASSED`**, including
+12 negative cases the database itself refused (invalid state transition,
 closure without root cause, duplicate live fingerprint/hostname, overlapping
 SCD-2 IP, audit UPDATE, evidence DELETE, invalid email/CVE/risk score, FK
 violation, completed action without performer), RLS visibility (analyst sees

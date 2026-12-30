@@ -79,10 +79,10 @@ Method, as instructed: (1) research basic database principles → implement;
 
 | File | Purpose |
 |---|---|
-| `sql-server/00-create-database.sql` | Optional: create `SIEM_DB` with FULL recovery, RCSI, Query Store |
-| `sql-server/01-schema.sql` | The professional schema (40 tables + history, 25 triggers, 7 procedures, 5 views, RLS, roles) |
-| `sql-server/02-seed.sql` | Fictional demo data through the real procedures |
-| `sql-server/03-queries.sql` | 14 SOC queries incl. temporal, JSON, partition map |
-| `sql-server/04-tests.sql` | SSMS test suite: positive + negative + RLS + audit chain |
-| `sql-server/05-advanced-optional.sql` | Ledger, full-text, partition maintenance, CDC, encryption/backup checklist |
+| `database/sql-server/00-create-database.sql` | Optional: create `SIEM_DB` with FULL recovery, RCSI, Query Store |
+| `database/sql-server/01-schema.sql` | The professional schema (40 tables + history, 25 triggers, 7 procedures, 5 views, RLS, roles) |
+| `database/sql-server/02-seed.sql` | Fictional demo data through the real procedures |
+| `database/sql-server/03-queries.sql` | 14 SOC queries incl. temporal, JSON, partition map |
+| `database/sql-server/04-tests.sql` | SSMS test suite: positive + negative + RLS + audit chain |
+| `database/sql-server/05-advanced-optional.sql` | Ledger, full-text, partition maintenance, CDC, encryption/backup checklist |
 | `SCHEMA-ANALYSIS.md` | In-depth audit of the whole schema, decisions, risks, scorecard |

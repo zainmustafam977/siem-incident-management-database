@@ -1,6 +1,6 @@
 # In-Depth Schema Analysis — SIEM & Incident Management (SQL Server)
 
-Scope: `sql-server/01-schema.sql` as delivered. This is an honest audit,
+Scope: `database/sql-server/01-schema.sql` as delivered. This is an honest audit,
 including weaknesses. Counts are from the delivered file.
 
 ## 1. Inventory
@@ -174,7 +174,7 @@ key + RLS rework — do not bolt it on later without redesign).
 
 - **Live-executed on Microsoft SQL Server 2025** (17.0.5075.4, Developer
   Edition) on 2026-12-30: database creation, schema, seed, full test suite
-  (**ALL TESTS PASSED**, 23 checks incl. 13 database refusals, RLS, temporal
+  (**ALL TESTS PASSED**, 24 checks incl. 12 database refusals, RLS, temporal
   history, idempotent ingestion, audit chain), SOC queries and the optional
   advanced file — every step exit code 0. Raw outputs: `tests/live-output/`.
 - Static depth audit (`tests/static_audit.py`) passes every check, including

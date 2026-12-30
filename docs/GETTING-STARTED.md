@@ -1,18 +1,17 @@
 # Cybersecurity SIEM & Incident Management Database — Professional Grade (SQL Server)
 
 Microsoft SQL Server (T-SQL), target 2019+, recommended 2022.
-Platform confirmed by Baba on 2026-12-30. The SQLite starter and PostgreSQL
 draft elsewhere in this project folder are superseded references.
 
 ## Run order (SSMS)
 
-1. `sql-server/00-create-database.sql` — optional; skip if your database already
+1. `database/sql-server/00-create-database.sql` — optional; skip if your database already
    exists (e.g. university lab), then select that database in SSMS.
-2. `sql-server/01-schema.sql` — the professional schema.
-3. `sql-server/02-seed.sql` — fictional demo data (P1 malware + P2 brute-force incidents).
-4. `sql-server/04-tests.sql` — test suite; expected final line: `ALL TESTS PASSED`.
-5. `sql-server/03-queries.sql` — SOC queries to explore.
-6. `sql-server/05-advanced-optional.sql` — ledger / full-text / CDC / partition
+2. `database/sql-server/01-schema.sql` — the professional schema.
+3. `database/sql-server/02-seed.sql` — fictional demo data (P1 malware + P2 brute-force incidents).
+4. `database/sql-server/04-tests.sql` — test suite; expected final line: `ALL TESTS PASSED`.
+5. `database/sql-server/03-queries.sql` — SOC queries to explore.
+6. `database/sql-server/05-advanced-optional.sql` — ledger / full-text / CDC / partition
    maintenance / backup checklist. Read each block before enabling.
 
 ## What's inside
