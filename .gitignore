@@ -1,0 +1,27 @@
+# Local database files and backups
+*.mdf
+*.ldf
+*.ndf
+*.bak
+*.db
+
+# Secrets and local config
+.env
+*.env
+credentials*
+*secret*
+
+# Python
+__pycache__/
+*.pyc
+
+# Generated documents (regenerate from proposal/ and erd/ generators)
+*.docx
+*.pdf
+*.png
+*.zip
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

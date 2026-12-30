@@ -1,0 +1,17 @@
+# Changelog
+
+## 1.0.0 — 2026-12-30
+
+- Finalized Microsoft SQL Server (T-SQL) schema: 40 tables, 312 columns, 65 foreign keys,
+  83 CHECK constraints, 25 triggers, 7 stored procedures, 5 views, 77 indexes.
+- Live-verified end to end on Microsoft SQL Server 2025: database creation, schema, seed,
+  tests, queries and optional advanced file all exited successfully; test suite reported
+  ALL TESTS PASSED (23 checks, 13 negative cases refused by the database).
+- Depth testing found and fixed 17 defects before finalisation, including 19 foreign-key
+  columns without leading indexes (now 65/65 coverage), index key-length limits, multiple
+  cascade paths, trigger self-update recursion and a stale-variable ingestion bug.
+- Detailed ERD generated directly from the schema (40 tables, 312 columns, PK/FK/UQ),
+  with structural analysis (hub tables, dependency layers, module coupling).
+- Project proposal (full) and concise 2-page proposal, matching the finalized schema exactly.
+- Working SIEM web console built on the schema (dashboard, events, alerts, incidents,
+  assets, detection, IOCs, evidence, RBAC, audit chain verification, outbox, policies).
