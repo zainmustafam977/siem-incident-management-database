@@ -1,6 +1,6 @@
-// server.js — SIEM & Incident Management API (testing deployment).
-// Frontend: Vercel (static). Backend: Render free web service.
-// Database: GearHost free MS SQL Server. Demo fallback if DB is unreachable.
+// server.js — SIEM & Incident Management API (complete local setup).
+// Database: local SQL Server. Demo data ONLY when the database is unavailable;
+// whenever the database is connected, every response comes from the database.
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
@@ -11,7 +11,7 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "..", "frontend")));
 
-// In-memory demo fallback (mirrors the seed data)
+// In-memory demo data — used ONLY while no database is connected
 const demo = {
   assets: [
     { id: 1, hostname: "WS-FIN-014", type: "workstation", department: "Finance", severity: "high", status: "active", internet_facing: 0 },
