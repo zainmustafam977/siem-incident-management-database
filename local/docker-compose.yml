@@ -1,0 +1,58 @@
+# Complete local setup: SQL Server + backend API + frontend console.
+# Usage (from this folder):  docker compose up --build
+# Then open http://localhost:3000
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: siem-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-SiemLocal!2026}"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"
+    volumes:
+      - siem-db-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-SiemLocal!2026}"
+    volumes:
+      - ../database/sql-server:/scripts:ro
+    entrypoint: >
+      bash -c "
+      /opt/mssql-tools18/bin/sqlcmd -S db -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"IF DB_ID('SIEM_DB') IS NULL CREATE DATABASE SIEM_DB; IF DB_ID('SIEM_APP') IS NULL CREATE DATABASE SIEM_APP;\"
+      && /opt/mssql-tools18/bin/sqlcmd -S db -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -d SIEM_DB -i /scripts/01-schema.sql
+      && /opt/mssql-tools18/bin/sqlcmd -S db -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -d SIEM_DB -i /scripts/02-seed.sql
+      && echo 'Full 40-table schema + seed installed in SIEM_DB'
+      "
+
+  app:
+    build:
+      context: ..
+      dockerfile: local/Dockerfile
+    container_name: siem-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: "3000"
+      DB_SERVER: "db"
+      DB_NAME: "SIEM_APP"
+      DB_USER: "sa"
+      DB_PASSWORD: "${MSSQL_SA_PASSWORD:-SiemLocal!2026}"
+      DB_ENCRYPT: "false"
+    ports:
+      - "3000:3000"
+
+volumes:
+  siem-db-data:
