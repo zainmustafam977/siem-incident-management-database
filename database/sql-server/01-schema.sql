@@ -578,6 +578,9 @@ CREATE TABLE siem.Alerts
     RowVer       rowversion NOT NULL,
     CONSTRAINT FK_Alerts_RuleVersion FOREIGN KEY (RuleId, RuleVersion)
         REFERENCES siem.DetectionRuleVersions (RuleId, RuleVersion) ON DELETE SET NULL,
+    CONSTRAINT CK_Alerts_RulePair CHECK (
+        (RuleId IS NULL AND RuleVersion IS NULL)
+        OR (RuleId IS NOT NULL AND RuleVersion IS NOT NULL)),
     CONSTRAINT CK_Alerts_SeenOrder CHECK (LastSeenAtUtc >= FirstSeenAtUtc),
     CONSTRAINT CK_Alerts_ClosedConsistency CHECK (
         (Status IN ('closed_true_positive','closed_false_positive','closed_benign') AND ClosedAtUtc IS NOT NULL)
@@ -1198,7 +1201,20 @@ CREATE TRIGGER siem.trg_IncidentTimeline_Immutable ON siem.IncidentTimeline AFTE
 BEGIN SET NOCOUNT ON; THROW 50014, 'IncidentTimeline is append-only.', 1; END;
 GO
 CREATE TRIGGER siem.trg_Evidence_Immutable ON siem.Evidence AFTER UPDATE, DELETE AS
-BEGIN SET NOCOUNT ON; THROW 50015, 'Evidence rows are immutable once collected.', 1; END;
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM deleted) AND NOT EXISTS (SELECT 1 FROM inserted)
+        THROW 50015, 'Evidence rows are immutable once collected.', 1;
+    /* Legal hold may be placed/released; every other column is immutable. */
+    IF EXISTS (
+        SELECT 1 FROM inserted i JOIN deleted d ON d.EvidenceId = i.EvidenceId
+        WHERE i.IncidentId <> d.IncidentId OR i.FileName <> d.FileName
+           OR i.StoragePath <> d.StoragePath OR i.Sha256Hash <> d.Sha256Hash
+           OR ISNULL(i.SizeBytes,-1) <> ISNULL(d.SizeBytes,-1)
+           OR i.CollectedByUserId <> d.CollectedByUserId
+           OR i.CollectedAtUtc <> d.CollectedAtUtc)
+        THROW 50015, 'Evidence rows are immutable once collected (only IsLegalHold may change).', 1;
+END;
 GO
 
 /* Referential integrity into the partitioned event store (see D-07). */
@@ -1431,6 +1447,8 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+    IF @ExternalEventId IS NULL OR LTRIM(RTRIM(@ExternalEventId)) = N''
+        THROW 50020, 'ExternalEventId is required for idempotent ingestion.', 1;
     BEGIN TRY
         BEGIN TRANSACTION;
         SET @EventId = NULL;  -- SELECT-assignment leaves stale value if no row matches
@@ -1777,8 +1795,21 @@ GRANT DELETE ON siem.AlertSuppressions TO siem_app;
 /* Append-only means append-only, even if a trigger is ever disabled. */
 DENY UPDATE, DELETE ON siem.AuditLog TO siem_app;
 DENY UPDATE, DELETE ON siem.IncidentTimeline TO siem_app;
-DENY UPDATE, DELETE ON siem.Evidence TO siem_app;
+DENY DELETE ON siem.Evidence TO siem_app;  -- UPDATE allowed only for IsLegalHold (trigger-enforced)
 DENY INSERT ON siem.AuditLog TO siem_app;  -- only via usp_WriteAudit (ownership chaining)
+/* Least privilege: the app role must not grant itself access or tamper with
+   the append-only event store. Identity/RBAC/policy changes are admin work. */
+DENY INSERT, UPDATE, DELETE ON siem.Users TO siem_app;
+DENY INSERT, UPDATE, DELETE ON siem.Roles TO siem_app;
+DENY INSERT, UPDATE, DELETE ON siem.Permissions TO siem_app;
+DENY INSERT, UPDATE, DELETE ON siem.RolePermissions TO siem_app;
+DENY INSERT, UPDATE, DELETE ON siem.UserRoles TO siem_app;
+DENY INSERT, UPDATE, DELETE ON siem.UserDepartmentAccess TO siem_app;
+DENY INSERT, UPDATE, DELETE ON siem.SlaPolicies TO siem_app;
+DENY INSERT, UPDATE, DELETE ON siem.RetentionPolicies TO siem_app;
+DENY INSERT, UPDATE, DELETE ON siem.SchemaMigrations TO siem_app;
+DENY UPDATE, DELETE ON siem.SecurityEvents TO siem_app;
+DENY UPDATE, DELETE ON siem.DetectionRuleVersions TO siem_app;
 GRANT EXECUTE ON siem.usp_CreateIncidentFromAlerts TO siem_app;
 GRANT EXECUTE ON siem.usp_CreateAlert TO siem_app;
 GRANT EXECUTE ON siem.usp_TransitionIncident TO siem_app;
