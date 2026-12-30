@@ -1,6 +1,6 @@
 # Contributing
 
-Private academic project — contributions are limited to the project team.
+Academic project, public for review — contributions are limited to the project team.
 
 ## Working rules
 

@@ -6,7 +6,7 @@ detection, risk-scored alerting, SLA-bound incident response, IOC tracking, evid
 custody, and a tamper-evident, hash-chained audit log.
 
 > **Status:** Finalized and live-verified on Microsoft SQL Server 2025 — full test suite
-> `ALL TESTS PASSED` (23 checks, including 13 invalid operations the database itself refused).
+> `ALL TESTS PASSED` (24 checks, including 12 invalid operations the database itself refused).
 
 ## Project team
 
@@ -68,7 +68,17 @@ enforce those references instead. See [docs/SCHEMA-ANALYSIS.md](docs/SCHEMA-ANAL
 
 ## Quick start
 
-Requires Microsoft SQL Server 2019+ (2022+ recommended). In SSMS or `sqlcmd`, run in order:
+**Fastest: complete local setup (one command).** With Docker Desktop running:
+
+```bash
+git clone https://github.com/zainmustafam977/siem-incident-management-database.git
+cd siem-incident-management-database/local
+docker compose up --build   # console at http://localhost:3000
+```
+
+**Database only:** requires Microsoft SQL Server 2022+ Developer/Enterprise
+(temporal history retention is an Enterprise/Developer feature). In SSMS or
+`sqlcmd`, run in order:
 
 ```text
 database/sql-server/00-create-database.sql   -- optional: creates SIEM_DB
@@ -89,12 +99,18 @@ docs/                  Research & design, schema analysis, verification report
 erd/                   Detailed ERD (SVG) and the generators that produce it
 proposal/              Proposal document generators (full + concise 2-page)
 tests/                 Static audit, live SQL Server runner, captured live output
+backend/ frontend/     Local console API + UI (demo data only while no DB is connected)
+local/                 Docker Compose complete local setup (one command)
 ```
+
+Demo rule: whenever the database is connected, all console data comes from the
+database; in-memory demo data appears only while no database is available, and
+the app database tables start empty.
 
 ## Documentation
 
 - [Getting started](docs/GETTING-STARTED.md)
-- [Deployment guide](docs/DEPLOYMENT.md) — demo to production, reliably
+- [Deployment guide](docs/DEPLOYMENT.md) — complete local setup, no cloud deployment
 - [Complete local setup](local/README-LOCAL.md) — SQL Server + app on your own machine, one command
 - [Research and design](docs/RESEARCH-AND-DESIGN.md) — principles mapped to schema objects
 - [Schema analysis](docs/SCHEMA-ANALYSIS.md) — module-by-module analysis and decisions
@@ -115,4 +131,4 @@ See [SECURITY.md](SECURITY.md). Never commit credentials; the seed data is ficti
 
 ## Licence
 
-Private academic project — all rights reserved by the project team.
+Academic project, public for review — all rights reserved by the project team. See [LICENSE](LICENSE).

@@ -1,6 +1,6 @@
 # Security Policy
 
-This is a private academic project. The schema itself is security-focused:
+This is an academic project, public for review. The schema itself is security-focused:
 
 - Users store no passwords — authentication belongs to the identity provider; only the
   external IdP subject claim is kept, protected by dynamic data masking.
@@ -16,4 +16,5 @@ This is a private academic project. The schema itself is security-focused:
 - Never commit credentials, connection strings with passwords, private keys or real
   personal data.
 - Keep demo/seed data fictional.
-- Report any security concern privately to the project team instead of opening a public issue.
+- Report any security concern through GitHub private vulnerability reporting (Security tab) instead of opening a public issue.
+- The only credential in this repo is the documented local-only Docker default (`SiemLocal!2026`); ports bind to 127.0.0.1. Change it before any network exposure.
