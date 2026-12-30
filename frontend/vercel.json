@@ -1,1 +1,0 @@
-{"rewrites": [{"source": "/api/(.*)", "destination": "https://siem-backend-eu0n.onrender.com/api/$1"}]}
