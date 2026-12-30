@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIEM Incident Management Console</title>
+<style>
+  * { box-sizing: border-box; margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: radial-gradient(1200px 600px at 80% -10%, #123a6d 0%, transparent 60%),
+         radial-gradient(900px 500px at -10% 110%, #3b1163 0%, transparent 55%), #050b18;
+         color: #e6f0ff; min-height: 100vh; padding: 22px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  h1 { font-size: 26px; background: linear-gradient(90deg,#22d3ee,#a78bfa,#34d399);
+       -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: #8fb3d9; font-size: 13px; margin-top: 4px; }
+  .badge { padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+           background: rgba(52,211,153,.15); color: #34d399; border: 1px solid rgba(52,211,153,.4); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 14px; margin: 20px 0; }
+  .kpi { border-radius: 16px; padding: 18px; background: rgba(255,255,255,.05);
+         border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(8px);
+         box-shadow: 0 8px 30px rgba(0,0,0,.35); transition: transform .2s; }
+  .kpi:hover { transform: translateY(-3px); }
+  .kpi .n { font-size: 34px; font-weight: 800; }
+  .kpi .l { color: #8fb3d9; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  .cyan .n { color:#22d3ee } .red .n { color:#f87171 } .violet .n { color:#a78bfa }
+  .amber .n { color:#fbbf24 } .green .n { color:#34d399 } .pink .n { color:#f472b6 }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit,minmax(340px,1fr)); gap: 14px; }
+  .card { border-radius: 16px; padding: 18px; background: rgba(255,255,255,.045);
+          border: 1px solid rgba(255,255,255,.09); backdrop-filter: blur(8px); }
+  .card h2 { font-size: 16px; margin-bottom: 12px; color: #bfe0ff; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0;
+         border-bottom: 1px solid rgba(255,255,255,.06); font-size: 13.5px; }
+  .row:last-child { border-bottom: none; }
+  .muted { color: #8fb3d9; font-size: 12px; }
+  .sev { font-weight: 800; text-transform: uppercase; font-size: 11px; }
+  .critical { color:#f87171 } .high { color:#fb923c } .medium { color:#fbbf24 } .low { color:#22d3ee }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+  button { cursor: pointer; border: none; border-radius: 12px; padding: 11px 18px; font-weight: 700;
+           color: #04121f; background: linear-gradient(90deg,#22d3ee,#34d399); transition: filter .15s, transform .15s; }
+  button:hover { filter: brightness(1.12); transform: translateY(-1px); }
+  button.alt { background: linear-gradient(90deg,#a78bfa,#f472b6); color: #1b0630; }
+  button.warn { background: linear-gradient(90deg,#fbbf24,#fb923c); }
+  select { background: #0b1c33; color: #e6f0ff; border: 1px solid rgba(255,255,255,.2);
+           border-radius: 8px; padding: 4px 8px; font-size: 12px; }
+  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(80px);
+           background: linear-gradient(90deg,#0e7490,#6d28d9); padding: 13px 22px; border-radius: 14px;
+           font-weight: 700; opacity: 0; transition: all .3s; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  footer { color:#5f7fa3; font-size:12px; margin-top:22px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🛡️ SIEM Incident Management Console</h1>
+    <div class="sub">Muhammad Zain (F2023266257) · Ghulam Abbas (F2023266690) · Supervisor: Shahzaib Mushtaq Shah</div>
+  </div>
+  <div class="badge" id="dbBadge">connecting…</div>
+</header>
+
+<div class="grid" id="kpis"></div>
+
+<div class="actions">
+  <button onclick="simulate('malware')">▶ Simulate EDR malware</button>
+  <button class="alt" onclick="simulate('brute_force')">▶ Simulate SSH brute force</button>
+  <button class="warn" onclick="simulate('port_scan')">▶ Simulate port scan</button>
+  <button onclick="loadAll()">⟳ Refresh</button>
+</div>
+
+<div class="cols">
+  <div class="card"><h2>🚨 Alerts queue</h2><div id="alerts"></div></div>
+  <div class="card"><h2>🔥 Incidents</h2><div id="incidents"></div></div>
+  <div class="card"><h2>📡 Security events</h2><div id="events"></div></div>
+  <div class="card"><h2>🖥️ Assets</h2><div id="assets"></div></div>
+</div>
+
+<footer>Testing deployment — Frontend: Vercel · Backend: Render · Database: GearHost MS SQL Server · Full 40-table schema in the GitHub repository</footer>
+<div id="toast"></div>
+
+<script>
+// Same-origin when served by the backend; set window.API_BASE for split hosting.
+const API = window.API_BASE || "";
+const $ = (id) => document.getElementById(id);
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 3200); }
+async function api(path, opts) { const r = await fetch(API + path, opts); return r.json(); }
+
+async function loadAll() {
+  try {
+    const health = await api("/api/health");
+    $("dbBadge").textContent = health.database === "sqlserver" ? "● SQL Server connected" : "● Demo data (DB offline)";
+    const d = await api("/api/dashboard");
+    const kpis = [
+      ["Open alerts", d.openAlerts, "cyan"], ["Critical alerts", d.criticalAlerts, "red"],
+      ["Open incidents", d.openIncidents, "violet"], ["P1 incidents", d.p1Incidents, "pink"],
+      ["Assets", d.assets, "green"], ["Security events", d.events, "amber"],
+    ];
+    $("kpis").innerHTML = kpis.map(([l, n, c]) =>
+      `<div class="kpi ${c}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+    const [alerts, incidents, events, assets] = await Promise.all([
+      api("/api/alerts"), api("/api/incidents"), api("/api/events"), api("/api/assets")]);
+    $("alerts").innerHTML = alerts.map(a => `
+      <div class="row"><div><b>${a.title}</b><div class="muted">${a.rule_name || ""} · ${a.mitre || ""} · ×${a.occurrences}</div></div>
+      <div style="text-align:right"><span class="sev ${a.severity}">${a.severity} ${a.risk_score}</span><br>
+      <select onchange="alertStatus(${a.id}, this.value)">
+        ${["new","acknowledged","investigating","closed"].map(s =>
+          `<option ${s === a.status ? "selected" : ""}>${s}</option>`).join("")}
+      </select></div></div>`).join("") || "<div class='muted'>No alerts</div>";
+    $("incidents").innerHTML = incidents.map(i => `
+      <div class="row"><div><b>${i.number}</b> — ${i.title}
+      <div class="muted">${i.asset || ""} · ${i.assignee || "unassigned"}</div></div>
+      <div style="text-align:right"><span class="sev ${i.severity}">${i.priority}</span><br>
+      <select onchange="incidentTransition(${i.id}, this.value)">
+        ${["new","triaged","investigating","contained","eradicated","recovered","closed"].map(s =>
+          `<option ${s === i.status ? "selected" : ""}>${s}</option>`).join("")}
+      </select></div></div>`).join("") || "<div class='muted'>No incidents</div>";
+    $("events").innerHTML = events.slice(0, 8).map(e => `
+      <div class="row"><div><b>${e.event_type}</b><div class="muted">${e.source} · ${e.asset || ""} · ${e.message || ""}</div></div>
+      <span class="sev ${e.severity}">${e.severity}</span></div>`).join("");
+    $("assets").innerHTML = assets.map(a => `
+      <div class="row"><div><b>${a.hostname}</b><div class="muted">${a.type} · ${a.department || ""}${a.internet_facing ? " · internet-facing" : ""}</div></div>
+      <span class="sev ${a.severity}">${a.severity}</span></div>`).join("");
+  } catch (e) { toast("Backend unreachable — check the API URL"); }
+}
+async function simulate(scenario) {
+  const r = await api("/api/simulate", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario }) });
+  toast(r.deduplicated ? "Detection: existing alert deduplicated (occurrence +1)"
+                       : "Detection: new alert created");
+  loadAll();
+}
+async function alertStatus(id, status) {
+  await api(`/api/alerts/${id}/status`, { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+  toast(`Alert #${id} → ${status}`); loadAll();
+}
+async function incidentTransition(id, status) {
+  await api(`/api/incidents/${id}/transition`, { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+  toast(`Incident #${id} → ${status}`); loadAll();
+}
+loadAll();
+</script>
+</body>
+</html>
