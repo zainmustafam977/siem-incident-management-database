@@ -2,10 +2,9 @@
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.19.2",
-    "mssql": "^11.0.1",
-    "oracledb": "^6.5.0"
+    "mssql": "^11.0.1"
   },
-  "description": "SIEM API \u2014 Express + Oracle Autonomous Database (Always Free) / SQL Server",
+  "description": "SIEM Incident Management Console backend (local setup: Express + SQL Server, demo fallback)",
   "engines": {
     "node": ">=18"
   },
