@@ -1,0 +1,17 @@
+name: Schema static audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  static-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run schema static audit
+        run: python3 tests/static_audit.py
