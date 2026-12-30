@@ -11,19 +11,20 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 
 Write-Host "Starting SQL Server + SIEM app (first run downloads images)..." -ForegroundColor Cyan
 docker compose up --build -d
+if ($LASTEXITCODE -ne 0) { Write-Host "docker compose failed - is Docker Desktop running?" -ForegroundColor Red; exit 1 }
 
 Write-Host "Waiting for the app..." -ForegroundColor Cyan
 for ($i = 0; $i -lt 60; $i++) {
   try {
     $health = Invoke-RestMethod "http://localhost:3000/api/health" -TimeoutSec 3
-    if ($health.ok) { break }
+    if ($health.ok -and $health.database -eq "sqlserver") { break }
   } catch { Start-Sleep -Seconds 3 }
 }
 
 Write-Host ""
 Write-Host "SIEM console:  http://localhost:3000" -ForegroundColor Green
 Write-Host "API health:    http://localhost:3000/api/health"
-Write-Host "SQL Server:    localhost,1433  (sa / SiemLocal!2026 - change in docker-compose.yml)"
+Write-Host "SQL Server:    localhost,1433  (sa / password from docker-compose.yml)"
 Write-Host "Full schema DB: SIEM_DB (40 tables) - connect with SSMS/Azure Data Studio"
 Write-Host "Stop:          docker compose down        (data volume is kept)"
 Start-Process "http://localhost:3000"
