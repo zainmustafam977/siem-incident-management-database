@@ -95,6 +95,7 @@ tests/                 Static audit, live SQL Server runner, captured live outpu
 
 - [Getting started](docs/GETTING-STARTED.md)
 - [Deployment guide](docs/DEPLOYMENT.md) — demo to production, reliably
+- [Complete local setup](local/README-LOCAL.md) — SQL Server + app on your own machine, one command
 - [Research and design](docs/RESEARCH-AND-DESIGN.md) — principles mapped to schema objects
 - [Schema analysis](docs/SCHEMA-ANALYSIS.md) — module-by-module analysis and decisions
 - [Verification report](docs/VERIFICATION-REPORT.md) — live SQL Server 2025 evidence
