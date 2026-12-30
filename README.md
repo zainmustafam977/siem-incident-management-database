@@ -109,11 +109,16 @@ the app database tables start empty.
 
 ## Web console
 
-- **Local console** — `docker compose up` in `local/`, then http://localhost:3000
-  (data from your local SQL Server; demo only while no DB is connected).
-- **Muse Space** — "SIEM Incident Management Console" (`siem-incident-management-console`),
-  a hosted mirror of the full 40-table schema with every module working
-  (simulator, alerts, incident lifecycle, IOCs, evidence, RBAC, audit chain).
+| Where | Link |
+|---|---|
+| Repository | https://github.com/zainmustafam977/siem-incident-management-database |
+| Local console (complete setup) | http://localhost:3000 after `docker compose up` in `local/` |
+| Local SQL Server | `localhost,1433` — full schema in `SIEM_DB`, console data in `SIEM_APP` |
+| Muse Space | "SIEM Incident Management Console" (`siem-incident-management-console`) — hosted mirror of the full 40-table schema, every module working |
+
+There are no cloud deployments. Data rule: whenever the database is connected,
+all console data comes from the database; demo data appears only while no
+database is available, and the app tables start empty.
 
 ## Documentation
 
