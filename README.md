@@ -107,6 +107,14 @@ Demo rule: whenever the database is connected, all console data comes from the
 database; in-memory demo data appears only while no database is available, and
 the app database tables start empty.
 
+## Web console
+
+- **Local console** — `docker compose up` in `local/`, then http://localhost:3000
+  (data from your local SQL Server; demo only while no DB is connected).
+- **Muse Space** — "SIEM Incident Management Console" (`siem-incident-management-console`),
+  a hosted mirror of the full 40-table schema with every module working
+  (simulator, alerts, incident lifecycle, IOCs, evidence, RBAC, audit chain).
+
 ## Documentation
 
 - [Getting started](docs/GETTING-STARTED.md)
