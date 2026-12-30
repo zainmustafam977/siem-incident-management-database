@@ -1,0 +1,3 @@
+Nonqualified transactions are being rolled back. Estimated rollback completion: 100%.
+Changed database context to 'SIEM_DB'.
+SIEM_DB ready. Now run 01-schema.sql, then 02-seed.sql.

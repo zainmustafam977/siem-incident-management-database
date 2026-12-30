@@ -1,0 +1,5 @@
+Created P1 incident id 1
+Created P2 incident id 2
+Seed complete. Try: SELECT * FROM siem.v_OpenAlertQueue ORDER BY RiskScore DESC;
+                SELECT * FROM siem.v_OpenIncidents;
+                EXEC siem.usp_VerifyAuditChain;

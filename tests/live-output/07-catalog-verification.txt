@@ -1,0 +1,41 @@
+k n
+- -
+tables 41
+triggers 25
+procedures 8
+views 5
+indexes 135
+foreign_keys 65
+check_constraints 83
+security_policies 3
+event_partitions 7
+columnstore_indexes 1
+temporal_tables 1
+masked_columns 1
+
+(12 rows affected)
+name is_enabled
+---- ----------
+IncidentRls 1
+AlertRls 1
+AssetRls 1
+
+(3 rows affected)
+tbl partition_number rows
+--- ---------------- ----
+AuditLog 1 0
+AuditLog 2 0
+AuditLog 3 33
+AuditLog 4 0
+AuditLog 5 0
+AuditLog 6 0
+AuditLog 7 0
+SecurityEvents 1 0
+SecurityEvents 2 0
+SecurityEvents 3 5
+SecurityEvents 4 0
+SecurityEvents 5 0
+SecurityEvents 6 0
+SecurityEvents 7 0
+
+(14 rows affected)

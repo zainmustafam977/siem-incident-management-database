@@ -1,0 +1,2 @@
+Partition scheme 'ps_SiemMonthly' has been created successfully. 'PRIMARY' is marked as the next used filegroup in partition scheme 'ps_SiemMonthly'.
+Professional SIEM schema created. Now run 02-seed.sql.

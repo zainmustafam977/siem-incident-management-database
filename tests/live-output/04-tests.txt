@@ -1,0 +1,25 @@
+PASS  open alert queue has 4 alerts
+PASS  two open incidents
+PASS  incident number auto-generated, SLA deadlines set by trigger
+PASS  timeline auto-written by trigger
+PASS  P1/P2 outbox notifications queued transactionally
+PASS  IOC domain normalised to lowercase
+PASS  persisted computed RiskBand
+PASS  duplicate event ingestion is idempotent
+PASS  temporal history preserves previous asset version
+PASS  alert fingerprint upsert increments occurrence count
+PASS  invalid incident transition open->recovered refused: Invalid incident status transition.
+PASS  closing without root cause refused: The UPDATE statement conflicted with the CHECK constraint "CK_Incidents_ClosedConsistency". The conflict occurred in database "SIEM_DB", table "siem.Incidents".
+PASS  duplicate live alert fingerprint refused: Cannot insert duplicate key row in object 'siem.Alerts' with unique index 'UQ_Alerts_LiveFingerprint'. The duplicate key value is (bf-srv-web-01).
+PASS  overlapping primary IP assignment refused: Overlapping IP assignment for asset (SCD-2 integrity).
+PASS  audit_log UPDATE refused (append-only): AuditLog is append-only.
+PASS  evidence DELETE refused (immutable): The DELETE statement conflicted with the REFERENCE constraint "FK_Custody_Evidence". The conflict occurred in database "SIEM_DB", table "siem.EvidenceCustody", column 'EvidenceId'.
+PASS  invalid email refused: The INSERT statement conflicted with the CHECK constraint "CK_Users_Email". The conflict occurred in database "SIEM_DB", table "siem.Users", column 'Email'.
+PASS  risk score above 100 refused: The INSERT statement conflicted with the CHECK constraint "CK_Alerts_RiskScore". The conflict occurred in database "SIEM_DB", table "siem.Alerts", column 'RiskScore'.
+PASS  malformed CVE id refused: The INSERT statement conflicted with the CHECK constraint "CK_Vulnerabilities_Cve". The conflict occurred in database "SIEM_DB", table "siem.Vulnerabilities", column 'CveId'.
+PASS  alert referencing non-existent asset refused (FK): The INSERT statement conflicted with the FOREIGN KEY constraint "FK_Alerts_Assets". The conflict occurred in database "SIEM_DB", table "siem.Assets", column 'AssetId'.
+PASS  duplicate hostname (live asset, case-insensitive) refused: Cannot insert duplicate key row in object 'siem.Assets' with unique index 'UQ_Assets_Hostname_Live'. The duplicate key value is (srv-web-01).
+PASS  completed response action without performer refused: The INSERT statement conflicted with the CHECK constraint "CK_Actions_Completed". The conflict occurred in database "SIEM_DB", table "siem.ResponseActions".
+PASS  RLS: analyst sees only assigned/department incidents (1 of 2)
+PASS  audit hash chain verifies (0 broken)
+ALL TESTS PASSED
