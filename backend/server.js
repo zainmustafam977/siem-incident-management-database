@@ -83,6 +83,77 @@ const demo = {
     { id: 4, type: "windows", vendor: "Windows Event Log", method: "agent", asset: "WS-HR-008", status: "healthy", eps: 12 },
     { id: 5, type: "email_gateway", vendor: "Mail Security", method: "api", asset: null, status: "healthy", eps: 55 },
   ],
+  departments: [
+    { id:1, name:"Information Security", location:"Head Office", users:3, assets:1 },
+    { id:2, name:"IT Operations", location:"Head Office", users:1, assets:2 },
+    { id:3, name:"Finance", location:"Head Office", users:0, assets:2 },
+  ],
+  permissions: ["alert:view","alert:triage","incident:create","incident:assign","incident:close","rule:manage","evidence:collect","audit:view","asset:manage","user:manage"]
+    .map((code,i)=>({ id:i+1, code, description:code.replace(":"," ").replace("_"," ") })),
+  userDepartmentAccess: [
+    { userId:1, departmentId:1 },{ userId:1, departmentId:2 },{ userId:1, departmentId:3 },
+    { userId:2, departmentId:1 },{ userId:2, departmentId:2 },
+    { userId:3, departmentId:1 },{ userId:3, departmentId:3 },
+    { userId:4, departmentId:1 },{ userId:4, departmentId:2 },{ userId:4, departmentId:3 },
+  ],
+  assetGroups: [{ id:1, name:"Internet-facing", description:"Assets reachable from the internet", members:[1,2] },
+                { id:2, name:"Finance systems", description:"Finance-owned assets", members:[3,4] }],
+  vulnerabilities: [{ id:1, cve:"CVE-2026-10001", title:"Demo remote code execution in web framework", cvss:9.8, severity:"critical", publishedDate:null, assets:[2], status:"open" }],
+  ipHistory: [
+    { assetId:1, ip:"203.0.113.1", primary:true, validFrom:"2026-01-01T00:00:00Z", validTo:null, source:"manual" },
+    { assetId:2, ip:"10.10.1.10", primary:true, validFrom:"2026-01-01T00:00:00Z", validTo:null, source:"manual" },
+    { assetId:3, ip:"10.10.2.10", primary:true, validFrom:"2026-01-01T00:00:00Z", validTo:null, source:"manual" },
+    { assetId:4, ip:"10.10.3.14", primary:true, validFrom:"2026-01-01T00:00:00Z", validTo:null, source:"manual" },
+    { assetId:5, ip:"10.10.3.28", primary:true, validFrom:"2026-01-01T00:00:00Z", validTo:null, source:"manual" },
+  ],
+  ruleVersions: [
+    { ruleId:1, version:1, queryLogic:"count(failed_login) >= 10 in 5m by username, source_ip", changeReason:"Initial version", createdBy:"Ayesha Khan" },
+    { ruleId:2, version:1, queryLogic:"event_type = malware_detected", changeReason:"Initial version", createdBy:"Ayesha Khan" },
+    { ruleId:3, version:1, queryLogic:"bytes_out > threshold AND destination reputation = unknown", changeReason:"Initial version", createdBy:"Ayesha Khan" },
+    { ruleId:4, version:1, queryLogic:"email verdict = phishing", changeReason:"Initial version", createdBy:"Ayesha Khan" },
+  ],
+  suppressions: [],
+  sightings: [],
+  batches: [
+    { id:1, logSourceId:2, source:"linux", idempotencyKey:"seed-ssh", status:"completed", eventCount:2, rejectedCount:0, receivedAt:"2026-12-30T00:12:00Z" },
+    { id:2, logSourceId:3, source:"edr", idempotencyKey:"seed-edr", status:"completed", eventCount:1, rejectedCount:0, receivedAt:"2026-12-30T00:20:00Z" },
+  ],
+  mitre: [
+    { techniqueId:"T1110", name:"Brute Force", tactic:"Credential Access" },
+    { techniqueId:"T1204", name:"User Execution", tactic:"Execution" },
+    { techniqueId:"T1048", name:"Exfiltration Over Alternative Protocol", tactic:"Exfiltration" },
+    { techniqueId:"T1566", name:"Phishing", tactic:"Initial Access" },
+  ],
+  timeline: [
+    { id:1, incidentId:1, action:"created", details:"Incident created: Malware and suspicious upload on finance workstation", actor:"Ayesha Khan", createdAt:"2026-12-30T00:27:00Z" },
+    { id:2, incidentId:1, action:"status_change", details:"Status: open -> investigating", actor:"Ayesha Khan", createdAt:"2026-12-30T00:28:00Z" },
+    { id:3, incidentId:2, action:"created", details:"Incident created: SSH brute-force attempt against web server", actor:"Ayesha Khan", createdAt:"2026-12-30T00:29:00Z" },
+  ],
+  comments: [],
+  incidentAssets: [{ incidentId:1, assetId:4, hostname:"WS-FIN-014", impact:"compromised" },
+                   { incidentId:2, assetId:2, hostname:"SRV-WEB-01", impact:"affected" }],
+  incidentAlerts: [{ incidentId:1, alertId:2 },{ incidentId:1, alertId:3 },{ incidentId:2, alertId:1 }],
+  incidentIocs: [{ incidentId:1, iocId:1 },{ incidentId:1, iocId:2 },{ incidentId:2, iocId:3 }],
+  responseActions: [
+    { id:1, incidentId:1, type:"isolate_host", target:"WS-FIN-014", status:"in_progress", performedBy:null, performedAt:null, result:null, rollbackPlan:"Reconnect after eradication sign-off" },
+    { id:2, incidentId:1, type:"block_ip", target:"198.51.100.99", status:"completed", performedBy:"Bilal Hussain", performedAt:"2026-12-30T00:32:00Z", result:"Blocked at edge firewall", rollbackPlan:"Remove firewall rule" },
+    { id:3, incidentId:2, type:"block_ip", target:"198.51.100.44", status:"planned", performedBy:null, performedAt:null, result:null, rollbackPlan:"Remove firewall rule" },
+  ],
+  evidence: [{ id:1, incidentId:1, type:"log_file", fileName:"edr-ws-fin-014.log",
+    storagePath:"evidence/INC-1/edr-ws-fin-014.log", sha256:"b".repeat(64), sizeBytes:2048,
+    collectedBy:"Sara Ahmed", collectedAt:"2026-12-30T00:31:00Z", legalHold:false }],
+  custody: [{ id:1, evidenceId:1, fromUser:"Sara Ahmed", toUser:"Ayesha Khan",
+    purpose:"Handed to incident manager for review", transferredAt:"2026-12-30T00:33:00Z" }],
+  sla: [{ priority:"P1", responseMinutes:15, containmentMinutes:120, resolutionMinutes:240 },
+        { priority:"P2", responseMinutes:60, containmentMinutes:480, resolutionMinutes:1440 },
+        { priority:"P3", responseMinutes:240, containmentMinutes:1440, resolutionMinutes:4320 },
+        { priority:"P4", responseMinutes:1440, containmentMinutes:4320, resolutionMinutes:10080 }],
+  retention: [{ dataClass:"security_events", hotDays:180, archiveDays:365, legalBasis:"Internal policy" },
+              { dataClass:"audit_log", hotDays:365, archiveDays:2555, legalBasis:"Internal policy" },
+              { dataClass:"evidence", hotDays:365, archiveDays:2555, legalBasis:"Legal hold overrides disposal" }],
+  severityLevels: [{ id:1, code:"info", displayName:"Info", rank:1 },{ id:2, code:"low", displayName:"Low", rank:2 },
+    { id:3, code:"medium", displayName:"Medium", rank:3 },{ id:4, code:"high", displayName:"High", rank:4 },
+    { id:5, code:"critical", displayName:"Critical", rank:5 }],
 };
 
 const openAlert = (a) => ["new", "triaged", "escalated"].includes(a.status);
@@ -150,7 +221,7 @@ app.get("/api/dashboard", wrap(async (req, res) => {
   res.json({ source: dbType(), ...counts, severityBreakdown, mitreCoverage, alerts, incidents });
 }));
 
-function alertsSql(top = "TOP 100") {
+function alertsSql(top = "TOP 500") {
   return `
   SELECT ${top} a.AlertId AS id, a.Title AS title, r.Name AS rule_name,
     (SELECT STRING_AGG(rt.TechniqueId, ', ') FROM siem.RuleTechniques rt WHERE rt.RuleId = a.RuleId) AS mitre,
@@ -165,7 +236,7 @@ function alertsSql(top = "TOP 100") {
   LEFT JOIN siem.Users u ON u.UserId = a.AssignedToUserId
   ORDER BY CASE WHEN a.Status IN ('new','triaged','escalated') THEN 0 ELSE 1 END, a.RiskScore DESC, a.AlertId DESC`;
 }
-function incidentsSql(top = "TOP 100") {
+function incidentsSql(top = "TOP 500") {
   return `
   SELECT ${top} i.IncidentId AS id, i.IncidentNumber AS number, i.Title AS title,
     i.Category AS category, UPPER(i.PriorityCode) AS priority, s.Code AS severity,
@@ -183,15 +254,33 @@ function incidentsSql(top = "TOP 100") {
   ORDER BY CASE WHEN i.Status = 'closed' THEN 1 ELSE 0 END, i.PriorityCode, i.IncidentId DESC`;
 }
 
+function filterPage(req, rows) {
+  const q = String(req.query.q || "").toLowerCase();
+  const status = String(req.query.status || "").toLowerCase();
+  const severity = String(req.query.severity || "").toLowerCase();
+  let out = rows.filter((r) =>
+    (!q || JSON.stringify(r).toLowerCase().includes(q)) &&
+    (!status || String(r.status || "").toLowerCase() === status) &&
+    (!severity || String(r.severity || "").toLowerCase() === severity));
+  const total = out.length;
+  const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize, 10) || total || 1));
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  if (req.query.page || req.query.pageSize) out = out.slice((page - 1) * pageSize, page * pageSize);
+  return { rows: out, total, page, pageSize };
+}
 const read = (demoRows, sqlText) => wrap(async (req, res) => {
-  if (!isReady()) return res.json(typeof demoRows === "function" ? demoRows() : demoRows);
-  res.json(await query(sqlText));
+  const rows = !isReady() ? (typeof demoRows === "function" ? demoRows() : demoRows)
+    : await query(sqlText);
+  const fp = filterPage(req, rows);
+  res.set("X-Total-Count", String(fp.total));
+  if (req.query.envelope) return res.json({ ...fp, source: dbType() });
+  res.json(fp.rows);
 });
 
 app.get("/api/alerts", read(demo.alerts, alertsSql()));
 app.get("/api/incidents", read(demo.incidents, incidentsSql()));
 app.get("/api/events", read(demo.events, `
-  SELECT TOP 100 e.EventId AS id, ls.SourceType AS source, e.EventType AS event_type,
+  SELECT TOP 500 e.EventId AS id, ls.SourceType AS source, e.EventType AS event_type,
     e.Outcome AS outcome, s.Code AS severity, ast.Hostname AS asset,
     e.Username AS username, e.SourceIp AS source_ip, e.Message AS message,
     e.EventTimeUtc AS eventTimeAt
@@ -235,7 +324,11 @@ app.get("/api/iocs", read(demo.iocs, `
     i.FirstSeenAtUtc AS firstSeenAt, i.LastSeenAtUtc AS lastSeenAt
   FROM siem.Iocs i ORDER BY i.Confidence DESC, i.IocId`));
 app.get("/api/rbac", wrap(async (req, res) => {
-  if (!isReady()) return res.json({ users: demo.users, roles: demo.roles });
+  if (!isReady()) return res.json({ users: demo.users, roles: demo.roles,
+    permissions: demo.permissions, departments: demo.departments,
+    userDepartmentAccess: demo.userDepartmentAccess,
+    matrix: demo.roles.map(r => ({ role: r.name, permissions: r.permissions ? r.permissions.split(", ") : [] })),
+    editable: false, note: "Identity/RBAC changes are admin work: DENY on Users/Roles/Permissions/RolePermissions/UserRoles/UserDepartmentAccess for siem_app." });
   const users = await query(`
     SELECT u.UserId AS id, u.FullName AS name, u.Email AS email, d.Name AS department,
       u.IsActive AS active,
@@ -251,16 +344,27 @@ app.get("/api/rbac", wrap(async (req, res) => {
       (SELECT STRING_AGG(p.Code, ', ') FROM siem.RolePermissions rp
          JOIN siem.Permissions p ON p.PermissionId = rp.PermissionId WHERE rp.RoleId = r.RoleId) AS permissions
     FROM siem.Roles r ORDER BY r.RoleId`);
-  res.json({ users, roles });
+  const permissions = await query(
+    "SELECT PermissionId AS id, Code AS code, Description AS description FROM siem.Permissions ORDER BY PermissionId");
+  const departments = await query(`
+    SELECT d.DepartmentId AS id, d.Name AS name, d.Location AS location,
+      (SELECT COUNT(*) FROM siem.Users u WHERE u.PrimaryDepartmentId=d.DepartmentId AND u.DeletedAtUtc IS NULL) AS users,
+      (SELECT COUNT(*) FROM siem.Assets a WHERE a.DepartmentId=d.DepartmentId AND a.DeletedAtUtc IS NULL) AS assets
+    FROM siem.Departments d ORDER BY d.DepartmentId`);
+  const userDepartmentAccess = await query(
+    "SELECT UserId AS userId, DepartmentId AS departmentId FROM siem.UserDepartmentAccess ORDER BY UserId, DepartmentId");
+  const matrix = roles.map(r => ({ role: r.name, permissions: r.permissions ? r.permissions.split(", ") : [] }));
+  res.json({ users, roles, permissions, departments, userDepartmentAccess, matrix,
+    editable: false, note: "Identity/RBAC changes are admin work: DENY on Users/Roles/Permissions/RolePermissions/UserRoles/UserDepartmentAccess for siem_app." });
 }));
 app.get("/api/audit", read(demo.audit, `
-  SELECT TOP 100 a.AuditId AS id, u.FullName AS actor, a.EntityType AS entity,
+  SELECT TOP 500 a.AuditId AS id, u.FullName AS actor, a.EntityType AS entity,
     a.EntityId AS entityId, a.Action AS action, a.EntryHash AS hash,
     a.PrevHash AS prevHash, a.CreatedAtUtc AS createdAt
   FROM siem.AuditLog a LEFT JOIN siem.Users u ON u.UserId = a.ActorUserId
   ORDER BY a.AuditId DESC`));
 app.get("/api/outbox", read(demo.outbox, `
-  SELECT TOP 100 OutboxId AS id, Topic AS topic, Status AS status, Attempts AS attempts,
+  SELECT TOP 500 OutboxId AS id, Topic AS topic, Status AS status, Attempts AS attempts,
     PayloadJson AS payload, NextAttemptAtUtc AS nextAttemptAt, LastError AS lastError,
     CreatedAtUtc AS createdAt, SentAtUtc AS sentAt
   FROM siem.NotificationOutbox ORDER BY OutboxId DESC`));
@@ -273,19 +377,18 @@ app.get("/api/log-sources", read(demo.logSources, `
 app.get("/api/system", wrap(async (req, res) => {
   if (!isReady()) return res.json({
     source: "demo", tables: 40, views: 5, procedures: 7, triggers: 25,
-    sla: [{ priority: "P1", responseMinutes: 15, containmentMinutes: 120, resolutionMinutes: 240 },
-          { priority: "P2", responseMinutes: 60, containmentMinutes: 480, resolutionMinutes: 1440 },
-          { priority: "P3", responseMinutes: 240, containmentMinutes: 1440, resolutionMinutes: 4320 },
-          { priority: "P4", responseMinutes: 1440, containmentMinutes: 4320, resolutionMinutes: 10080 }],
-    retention: [{ dataClass: "security_events", hotDays: 180, archiveDays: 365 },
-                { dataClass: "audit_log", hotDays: 365, archiveDays: 2555 },
-                { dataClass: "evidence", hotDays: 365, archiveDays: 2555 }],
-    mttr: [], evidence: [{ id: 1, incidentId: 1, type: "log_file", fileName: "edr-ws-fin-014.log", sizeBytes: 2048, legalHold: false }],
-    responseActions: [
-      { id: 1, incidentId: 1, type: "isolate_host", target: "WS-FIN-014", status: "in_progress" },
-      { id: 2, incidentId: 1, type: "block_ip", target: "198.51.100.99", status: "completed" },
-      { id: 3, incidentId: 2, type: "block_ip", target: "198.51.100.44", status: "planned" }],
-    suppressions: [],
+    sla: demo.sla,
+    retention: demo.retention,
+    mttr: [], evidence: demo.evidence, responseActions: demo.responseActions,
+    suppressions: demo.suppressions,
+    partitions: [{ table:"SecurityEvents", partition:1, rows:0 },{ table:"SecurityEvents", partition:2, rows:5 },
+      { table:"AuditLog", partition:2, rows:demo.audit.length }],
+    indexes: 77, foreignKeys: 65, checkConstraints: 84, rlsPolicies: 3,
+    migrations: [{ version:1, name:"professional_siem_schema_sqlserver" }],
+    severityLevels: demo.severityLevels, departments: demo.departments,
+    vulnerabilities: demo.vulnerabilities, assetGroups: demo.assetGroups,
+    batches: demo.batches, editablePolicies: false,
+    note: "SLA/retention policy edits are admin work (DENY for siem_app); values shown live from policy tables.",
   });
   const [counts] = await query(`
     SELECT (SELECT COUNT(*) FROM sys.tables WHERE schema_id = SCHEMA_ID('siem')) AS tables,
@@ -312,24 +415,67 @@ app.get("/api/system", wrap(async (req, res) => {
     FROM siem.AlertSuppressions s
     LEFT JOIN siem.DetectionRules r ON r.RuleId = s.RuleId
     LEFT JOIN siem.Assets ast ON ast.AssetId = s.AssetId ORDER BY s.SuppressionId DESC`);
-  res.json({ source: dbType(), ...counts, sla, retention, mttr, evidence, responseActions, suppressions });
+  const partitions = await query(`
+    SELECT OBJECT_NAME(p.object_id) AS [table], p.partition_number AS partition,
+      SUM(p.rows) AS rows FROM sys.partitions p
+    WHERE p.object_id IN (OBJECT_ID('siem.SecurityEvents'), OBJECT_ID('siem.AuditLog'))
+      AND p.index_id IN (0,1)
+    GROUP BY p.object_id, p.partition_number ORDER BY [table], partition`);
+  const [meta] = await query(`
+    SELECT (SELECT COUNT(*) FROM sys.indexes i JOIN sys.tables t ON t.object_id=i.object_id
+              WHERE t.schema_id=SCHEMA_ID('siem') AND i.index_id>0) AS indexes,
+      (SELECT COUNT(*) FROM sys.foreign_keys WHERE schema_id=SCHEMA_ID('siem')) AS foreignKeys,
+      (SELECT COUNT(*) FROM sys.check_constraints WHERE schema_id=SCHEMA_ID('siem')) AS checkConstraints,
+      (SELECT COUNT(*) FROM sys.security_policies WHERE schema_id=SCHEMA_ID('siem') AND is_enabled=1) AS rlsPolicies`);
+  const migrations = await query(
+    "SELECT Version AS version, Name AS name, AppliedAtUtc AS appliedAt FROM siem.SchemaMigrations ORDER BY Version");
+  const severityLevels = await query(
+    "SELECT SeverityId AS id, Code AS code, DisplayName AS displayName, RankOrder AS [rank] FROM siem.SeverityLevels ORDER BY RankOrder");
+  const departments = await query(
+    "SELECT DepartmentId AS id, Name AS name, Location AS location FROM siem.Departments ORDER BY DepartmentId");
+  const vulnerabilities = await query(`
+    SELECT v.VulnerabilityId AS id, v.CveId AS cve, v.Title AS title, v.CvssScore AS cvss,
+      s.Code AS severity, v.PublishedDate AS publishedDate,
+      (SELECT COUNT(*) FROM siem.AssetVulnerabilities av WHERE av.VulnerabilityId=v.VulnerabilityId AND av.Status='open') AS openAssets
+    FROM siem.Vulnerabilities v JOIN siem.SeverityLevels s ON s.SeverityId=v.SeverityId`);
+  const assetGroups = await query(`
+    SELECT g.AssetGroupId AS id, g.Name AS name, g.Description AS description,
+      (SELECT STRING_AGG(ast.Hostname, ', ') FROM siem.AssetGroupMembers m
+         JOIN siem.Assets ast ON ast.AssetId=m.AssetId WHERE m.AssetGroupId=g.AssetGroupId) AS members
+    FROM siem.AssetGroups g ORDER BY g.AssetGroupId`);
+  const batches = await query(`
+    SELECT TOP 50 b.BatchId AS id, b.LogSourceId AS logSourceId, ls.SourceType AS source,
+      b.IdempotencyKey AS idempotencyKey, b.Status AS status, b.EventCount AS eventCount,
+      b.RejectedCount AS rejectedCount, b.ReceivedAtUtc AS receivedAt
+    FROM siem.IngestionBatches b JOIN siem.LogSources ls ON ls.LogSourceId=b.LogSourceId
+    ORDER BY b.BatchId DESC`);
+  res.json({ source: dbType(), ...counts, ...meta, sla, retention, mttr, evidence,
+    responseActions, suppressions, partitions, migrations, severityLevels, departments,
+    vulnerabilities, assetGroups, batches, editablePolicies: false,
+    note: "SLA/retention policy edits are admin work (DENY for siem_app); values shown live from policy tables." });
 }));
 app.get("/api/incidents/:id", wrap(async (req, res) => {
   const id = validId(req, res); if (id === null) return;
   if (!isReady()) {
     const incident = demo.incidents.find((i) => i.id === id);
     if (!incident) return res.status(404).json({ error: "incident not found" });
-    return res.json({ incident, timeline: [{ action: "created", details: "Incident created: " + incident.title, actor: "Ayesha Khan" }],
-      comments: [], alerts: demo.alerts.filter((a) => a.asset === incident.asset),
-      iocs: demo.iocs, actions: [], evidence: [] });
+    return res.json({ incident,
+      timeline: demo.timeline.filter(t => t.incidentId === id),
+      comments: demo.comments.filter(c => c.incidentId === id),
+      alerts: demo.alerts.filter(a => demo.incidentAlerts.some(x => x.incidentId===id && x.alertId===a.id)),
+      assets: demo.incidentAssets.filter(x => x.incidentId === id),
+      iocs: demo.iocs.filter(i => demo.incidentIocs.some(x => x.incidentId===id && x.iocId===i.id)),
+      actions: demo.responseActions.filter(a => a.incidentId === id),
+      evidence: demo.evidence.filter(e => e.incidentId === id)
+        .map(e => ({ ...e, custody: demo.custody.filter(c => c.evidenceId === e.id) })) });
   }
   const [incident] = await query(incidentsSql("TOP 1").replace("ORDER BY", `WHERE i.IncidentId = @id ORDER BY`), { id });
   if (!incident) return res.status(404).json({ error: "incident not found" });
-  const timeline = await query(`SELECT t.ActionType AS action, t.Details AS details,
+  const timeline = await query(`SELECT t.TimelineId AS id, t.ActionType AS action, t.Details AS details, t.MetadataJson AS metadata,
     u.FullName AS actor, t.CreatedAtUtc AS createdAt FROM siem.IncidentTimeline t
     LEFT JOIN siem.Users u ON u.UserId = t.ActorUserId
     WHERE t.IncidentId = @id ORDER BY t.TimelineId`, { id });
-  const comments = await query(`SELECT c.Body AS body, u.FullName AS author,
+  const comments = await query(`SELECT c.CommentId AS id, c.Body AS body, c.IsInternal AS internal, u.FullName AS author,
     c.CreatedAtUtc AS createdAt FROM siem.IncidentComments c
     JOIN siem.Users u ON u.UserId = c.AuthorUserId
     WHERE c.IncidentId = @id ORDER BY c.CommentId`, { id });
@@ -338,13 +484,29 @@ app.get("/api/incidents/:id", wrap(async (req, res) => {
     JOIN siem.Alerts a ON a.AlertId = ia.AlertId
     JOIN siem.SeverityLevels s ON s.SeverityId = a.SeverityId WHERE ia.IncidentId = @id`, { id });
   const iocs = await query(`SELECT i.IocId AS id, i.IocType AS type, i.IocValue AS value,
-    i.Confidence AS confidence FROM siem.IncidentIocs ii
+    i.ThreatType AS threat, i.Confidence AS confidence, i.IsActive AS active FROM siem.IncidentIocs ii
     JOIN siem.Iocs i ON i.IocId = ii.IocId WHERE ii.IncidentId = @id`, { id });
-  const actions = await query(`SELECT ActionId AS id, ActionType AS type, Target AS target,
-    Status AS status, Result AS result FROM siem.ResponseActions WHERE IncidentId = @id`, { id });
-  const evidence = await query(`SELECT EvidenceId AS id, EvidenceType AS type, FileName AS fileName,
-    SizeBytes AS sizeBytes, IsLegalHold AS legalHold FROM siem.Evidence WHERE IncidentId = @id`, { id });
-  res.json({ incident, timeline, comments, alerts, iocs, actions, evidence });
+  const actions = await query(`SELECT a.ActionId AS id, a.ActionType AS type, a.Target AS target,
+    a.Status AS status, a.Result AS result, a.RollbackPlan AS rollbackPlan,
+    u.FullName AS performedBy, a.PerformedAtUtc AS performedAt
+    FROM siem.ResponseActions a LEFT JOIN siem.Users u ON u.UserId = a.PerformedByUserId
+    WHERE a.IncidentId = @id ORDER BY a.ActionId`, { id });
+  const assets = await query(`SELECT ia.AssetId AS assetId, ast.Hostname AS hostname, ia.Impact AS impact,
+    ast.AssetType AS type, ast.Status AS status FROM siem.IncidentAssets ia
+    JOIN siem.Assets ast ON ast.AssetId = ia.AssetId WHERE ia.IncidentId = @id`, { id });
+  const evidence = await query(`SELECT e.EvidenceId AS id, e.EvidenceType AS type, e.FileName AS fileName,
+    e.StoragePath AS storagePath, e.Sha256Hash AS sha256, e.SizeBytes AS sizeBytes,
+    e.IsLegalHold AS legalHold, u.FullName AS collectedBy, e.CollectedAtUtc AS collectedAt
+    FROM siem.Evidence e JOIN siem.Users u ON u.UserId = e.CollectedByUserId
+    WHERE e.IncidentId = @id`, { id });
+  for (const e of evidence) e.custody = await query(
+    `SELECT c.CustodyId AS id, fu.FullName AS fromUser, tu.FullName AS toUser,
+       c.Purpose AS purpose, c.TransferredAtUtc AS transferredAt
+     FROM siem.EvidenceCustody c
+     LEFT JOIN siem.Users fu ON fu.UserId = c.FromUserId
+     JOIN siem.Users tu ON tu.UserId = c.ToUserId
+     WHERE c.EvidenceId = @eid ORDER BY c.CustodyId`, { eid: e.id });
+  res.json({ incident, timeline, comments, alerts, assets, iocs, actions, evidence });
 }));
 
 /* -------------------------------------------------------------- mutations */
@@ -357,12 +519,14 @@ app.post("/api/alerts/:id/status", wrap(async (req, res) => {
   if (!isReady()) {
     const a = demo.alerts.find((x) => x.id === id);
     if (!a) return res.status(404).json({ error: "alert not found" });
-    a.status = status;
+    a.status = status; a.closureReason = status.startsWith('closed') ? ((req.body||{}).closureReason||null) : null;
     return res.json({ ok: true, source: "demo" });
   }
   const rows = await query(
-    "UPDATE siem.Alerts SET Status=@s OUTPUT INSERTED.AlertId AS id WHERE AlertId=@id",
-    { s: status, id });
+    `UPDATE siem.Alerts SET Status=@s,
+       ClosureReason = CASE WHEN @s LIKE 'closed%' THEN @reason ELSE NULL END
+     OUTPUT INSERTED.AlertId AS id WHERE AlertId=@id`,
+    { s: status, id, reason: ((req.body || {}).closureReason || "").trim() || null });
   if (!rows.length) return res.status(404).json({ error: "alert not found" });
   res.json({ ok: true, source: dbType() });
 }));
@@ -421,7 +585,11 @@ app.post("/api/incidents/:id/comment", wrap(async (req, res) => {
   const body = ((req.body || {}).body || "").trim();
   if (!body) return res.status(400).json({ error: "comment body required" });
   const id = validId(req, res); if (id === null) return;
-  if (!isReady()) return res.json({ ok: true, source: "demo" });
+  if (!isReady()) {
+    demo.comments.push({ id:demo.comments.length+1, incidentId:id, body, internal:true,
+      author:"Ayesha Khan", createdAt:new Date().toISOString() });
+    return res.json({ ok: true, source: "demo" });
+  }
   const rows = await query(
     `INSERT siem.IncidentComments (IncidentId, AuthorUserId, Body)
      OUTPUT INSERTED.CommentId AS id VALUES (@id, @author, @body)`,
@@ -515,6 +683,570 @@ app.post("/api/audit/verify", wrap(async (req, res) => {
     brokenEntries: row.BrokenEntries, intact: row.BrokenEntries === 0 });
 }));
 
+
+/* ------------------------------------------------- detail + parity APIs */
+app.get("/api/alerts/:id", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  if (!isReady()) {
+    const alert = demo.alerts.find(a => a.id === id);
+    if (!alert) return res.status(404).json({ error: "alert not found" });
+    return res.json({ alert, events: demo.events.filter(e => e.asset === alert.asset),
+      incidentId: (demo.incidentAlerts.find(x => x.alertId === id) || {}).incidentId || null,
+      suppressions: demo.suppressions.filter(x => x.asset === alert.asset) });
+  }
+  const [alert] = await query(alertsSql("TOP 1").replace("ORDER BY", "WHERE a.AlertId=@id ORDER BY"), { id });
+  if (!alert) return res.status(404).json({ error: "alert not found" });
+  const [extra] = await query(`SELECT a.Fingerprint AS fingerprint, a.DepartmentId AS departmentId,
+      d.Name AS department, a.ClosedAtUtc AS closedAt, a.ClosureReason AS closureReason,
+      cu.FullName AS closedBy, a.RuleId AS ruleId, a.RuleVersion AS ruleVersion, a.AssetId AS assetId
+    FROM siem.Alerts a LEFT JOIN siem.Departments d ON d.DepartmentId=a.DepartmentId
+    LEFT JOIN siem.Users cu ON cu.UserId=a.ClosedByUserId WHERE a.AlertId=@id`, { id });
+  const events = await query(`SELECT e.EventId AS id, ls.SourceType AS source, e.EventType AS event_type,
+      e.Outcome AS outcome, s.Code AS severity, ast.Hostname AS asset, e.Username AS username,
+      e.SourceIp AS source_ip, e.Message AS message, e.EventTimeUtc AS eventTimeAt
+    FROM siem.AlertEvents ae
+    JOIN siem.SecurityEvents e ON e.EventTimeUtc=ae.EventTimeUtc AND e.EventId=ae.EventId
+    JOIN siem.LogSources ls ON ls.LogSourceId=e.LogSourceId
+    JOIN siem.SeverityLevels s ON s.SeverityId=e.SeverityId
+    LEFT JOIN siem.Assets ast ON ast.AssetId=e.AssetId
+    WHERE ae.AlertId=@id ORDER BY e.EventTimeUtc`, { id });
+  const [link] = await query("SELECT IncidentId AS incidentId FROM siem.IncidentAlerts WHERE AlertId=@id", { id });
+  const suppressions = await query(`SELECT sup.SuppressionId AS id, r.Name AS rule, ast.Hostname AS asset,
+      sup.Reason AS reason, sup.ExpiresAtUtc AS expiresAt
+    FROM siem.AlertSuppressions sup
+    LEFT JOIN siem.DetectionRules r ON r.RuleId=sup.RuleId
+    LEFT JOIN siem.Assets ast ON ast.AssetId=sup.AssetId
+    WHERE sup.ExpiresAtUtc > SYSUTCDATETIME()
+      AND (sup.RuleId=@ruleId OR sup.AssetId=@assetId)`,
+    { ruleId: extra.ruleId, assetId: extra.assetId });
+  res.json({ alert: { ...alert, ...extra }, events,
+    incidentId: link ? link.incidentId : null, suppressions });
+}));
+app.get("/api/assets/:id", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  if (!isReady()) {
+    const asset = demo.assets.find(a => a.id === id);
+    if (!asset) return res.status(404).json({ error: "asset not found" });
+    return res.json({ asset, ipHistory: demo.ipHistory.filter(x => x.assetId === id),
+      groups: demo.assetGroups.filter(g => g.members.includes(id)),
+      vulnerabilities: demo.vulnerabilities.filter(v => v.assets.includes(id)),
+      alerts: demo.alerts.filter(a => a.asset === asset.hostname),
+      incidents: demo.incidents.filter(i => i.asset === asset.hostname),
+      events: demo.events.filter(e => e.asset === asset.hostname) });
+  }
+  const [asset] = await query(`SELECT a.AssetId AS id, a.Hostname AS hostname, a.AssetType AS type,
+      a.OperatingSystem AS os, d.Name AS department, u.FullName AS owner,
+      ar.Criticality AS severity, a.Status AS status, a.IsInternetFacing AS internet_facing,
+      a.DataClassification AS classification, a.AttributesJson AS attributes,
+      ar.OpenAlerts AS openAlerts, ar.OpenIncidents AS openIncidents,
+      ar.OpenVulnerabilities AS openVulnerabilities, ar.HighestAlertRisk AS highestRisk
+    FROM siem.Assets a JOIN siem.v_AssetRisk ar ON ar.AssetId=a.AssetId
+    LEFT JOIN siem.Departments d ON d.DepartmentId=a.DepartmentId
+    LEFT JOIN siem.Users u ON u.UserId=a.OwnerUserId
+    WHERE a.AssetId=@id AND a.DeletedAtUtc IS NULL`, { id });
+  if (!asset) return res.status(404).json({ error: "asset not found" });
+  const ipHistory = await query(`SELECT AssetIpId AS id, IpAddress AS ip, IsPrimary AS [primary],
+      ValidFromUtc AS validFrom, ValidToUtc AS validTo, Source AS source
+    FROM siem.AssetIpHistory WHERE AssetId=@id ORDER BY ValidFromUtc DESC`, { id });
+  const groups = await query(`SELECT g.AssetGroupId AS id, g.Name AS name, g.Description AS description
+    FROM siem.AssetGroupMembers m JOIN siem.AssetGroups g ON g.AssetGroupId=m.AssetGroupId
+    WHERE m.AssetId=@id`, { id });
+  const vulnerabilities = await query(`SELECT v.VulnerabilityId AS id, v.CveId AS cve, v.Title AS title,
+      v.CvssScore AS cvss, s.Code AS severity, av.Status AS status, av.DetectedAtUtc AS detectedAt,
+      av.PatchedAtUtc AS patchedAt
+    FROM siem.AssetVulnerabilities av
+    JOIN siem.Vulnerabilities v ON v.VulnerabilityId=av.VulnerabilityId
+    JOIN siem.SeverityLevels s ON s.SeverityId=v.SeverityId WHERE av.AssetId=@id`, { id });
+  const alerts = await query(alertsSql("TOP 20").replace("ORDER BY", "WHERE a.AssetId=@id ORDER BY"), { id });
+  const incidents = await query(`SELECT i.IncidentId AS id, i.IncidentNumber AS number, i.Title AS title,
+      UPPER(i.PriorityCode) AS priority, i.Status AS status, ia.Impact AS impact
+    FROM siem.IncidentAssets ia JOIN siem.Incidents i ON i.IncidentId=ia.IncidentId
+    WHERE ia.AssetId=@id ORDER BY i.IncidentId DESC`, { id });
+  const events = await query(`SELECT TOP 20 e.EventId AS id, ls.SourceType AS source,
+      e.EventType AS event_type, e.Outcome AS outcome, s.Code AS severity,
+      e.Username AS username, e.SourceIp AS source_ip, e.Message AS message, e.EventTimeUtc AS eventTimeAt
+    FROM siem.SecurityEvents e JOIN siem.LogSources ls ON ls.LogSourceId=e.LogSourceId
+    JOIN siem.SeverityLevels s ON s.SeverityId=e.SeverityId
+    WHERE e.AssetId=@id ORDER BY e.EventTimeUtc DESC`, { id });
+  res.json({ asset, ipHistory, groups, vulnerabilities, alerts, incidents, events });
+}));
+app.get("/api/rules/:id", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  if (!isReady()) {
+    const rule = demo.rules.find(r => r.id === id);
+    if (!rule) return res.status(404).json({ error: "rule not found" });
+    return res.json({ rule, versions: demo.ruleVersions.filter(v => v.ruleId === id),
+      mitre: demo.mitre.filter(m => rule.mitre.startsWith(m.techniqueId)),
+      suppressions: demo.suppressions.filter(x => x.ruleId === id),
+      alerts: demo.alerts.filter(a => a.rule_name === rule.name) });
+  }
+  const [rule] = await query(`SELECT r.RuleId AS id, r.Name AS name, r.Description AS description,
+      s.Code AS severity, r.IsEnabled AS enabled, r.CurrentVersion AS version,
+      u.FullName AS createdBy, r.CreatedAtUtc AS createdAt, r.UpdatedAtUtc AS updatedAt
+    FROM siem.DetectionRules r JOIN siem.SeverityLevels s ON s.SeverityId=r.SeverityId
+    LEFT JOIN siem.Users u ON u.UserId=r.CreatedByUserId
+    WHERE r.RuleId=@id AND r.DeletedAtUtc IS NULL`, { id });
+  if (!rule) return res.status(404).json({ error: "rule not found" });
+  const versions = await query(`SELECT v.RuleVersion AS version, v.QueryLogic AS queryLogic,
+      v.ThresholdJson AS threshold, v.ChangeReason AS changeReason,
+      u.FullName AS createdBy, v.CreatedAtUtc AS createdAt
+    FROM siem.DetectionRuleVersions v LEFT JOIN siem.Users u ON u.UserId=v.CreatedByUserId
+    WHERE v.RuleId=@id ORDER BY v.RuleVersion DESC`, { id });
+  const mitre = await query(`SELECT t.TechniqueId AS techniqueId, t.Name AS name, t.Tactic AS tactic
+    FROM siem.RuleTechniques rt JOIN siem.MitreTechniques t ON t.TechniqueId=rt.TechniqueId
+    WHERE rt.RuleId=@id`, { id });
+  const suppressions = await query(`SELECT sup.SuppressionId AS id, r.Name AS rule, ast.Hostname AS asset,
+      sup.AssetId AS assetId, sup.Reason AS reason, sup.ExpiresAtUtc AS expiresAt,
+      u.FullName AS createdBy
+    FROM siem.AlertSuppressions sup
+    LEFT JOIN siem.DetectionRules r ON r.RuleId=sup.RuleId
+    LEFT JOIN siem.Assets ast ON ast.AssetId=sup.AssetId
+    JOIN siem.Users u ON u.UserId=sup.CreatedByUserId
+    WHERE sup.RuleId=@id ORDER BY sup.SuppressionId DESC`, { id });
+  const alerts = await query(alertsSql("TOP 20").replace("ORDER BY", "WHERE a.RuleId=@id ORDER BY"), { id });
+  res.json({ rule, versions, mitre, suppressions, alerts });
+}));
+app.get("/api/iocs/:id", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  if (!isReady()) {
+    const ioc = demo.iocs.find(i => i.id === id);
+    if (!ioc) return res.status(404).json({ error: "ioc not found" });
+    return res.json({ ioc, sightings: demo.sightings.filter(x => x.iocId === id),
+      incidents: demo.incidents.filter(i => demo.incidentIocs.some(x => x.iocId===id && x.incidentId===i.id)) });
+  }
+  const [ioc] = await query(`SELECT IocId AS id, IocType AS type, IocValue AS value,
+      ThreatType AS threat, Confidence AS confidence, Source AS source, IsActive AS active,
+      FirstSeenAtUtc AS firstSeenAt, LastSeenAtUtc AS lastSeenAt, ExpiresAtUtc AS expiresAt
+    FROM siem.Iocs WHERE IocId=@id`, { id });
+  if (!ioc) return res.status(404).json({ error: "ioc not found" });
+  const sightings = await query(`SELECT sg.SightingId AS id, ast.Hostname AS asset,
+      sg.EventId AS eventId, sg.EventTimeUtc AS eventTimeAt, sg.SeenAtUtc AS seenAt
+    FROM siem.IocSightings sg LEFT JOIN siem.Assets ast ON ast.AssetId=sg.AssetId
+    WHERE sg.IocId=@id ORDER BY sg.SeenAtUtc DESC`, { id });
+  const incidents = await query(`SELECT i.IncidentId AS id, i.IncidentNumber AS number,
+      i.Title AS title, UPPER(i.PriorityCode) AS priority, i.Status AS status
+    FROM siem.IncidentIocs ii JOIN siem.Incidents i ON i.IncidentId=ii.IncidentId
+    WHERE ii.IocId=@id`, { id });
+  res.json({ ioc, sightings, incidents });
+}));
+app.get("/api/departments", read(demo.departments, `
+  SELECT d.DepartmentId AS id, d.Name AS name, d.Location AS location,
+    (SELECT COUNT(*) FROM siem.Users u WHERE u.PrimaryDepartmentId=d.DepartmentId AND u.DeletedAtUtc IS NULL) AS users,
+    (SELECT COUNT(*) FROM siem.Assets a WHERE a.DepartmentId=d.DepartmentId AND a.DeletedAtUtc IS NULL) AS assets
+  FROM siem.Departments d ORDER BY d.DepartmentId`));
+app.get("/api/mitre", read(demo.mitre, `
+  SELECT t.TechniqueId AS techniqueId, t.Name AS name, t.Tactic AS tactic,
+    (SELECT COUNT(*) FROM siem.RuleTechniques rt WHERE rt.TechniqueId=t.TechniqueId) AS rules
+  FROM siem.MitreTechniques t ORDER BY t.Tactic, t.TechniqueId`));
+app.get("/api/vulnerabilities", read(demo.vulnerabilities, `
+  SELECT v.VulnerabilityId AS id, v.CveId AS cve, v.Title AS title, v.CvssScore AS cvss,
+    s.Code AS severity, v.PublishedDate AS publishedDate,
+    (SELECT COUNT(*) FROM siem.AssetVulnerabilities av WHERE av.VulnerabilityId=v.VulnerabilityId AND av.Status='open') AS openAssets
+  FROM siem.Vulnerabilities v JOIN siem.SeverityLevels s ON s.SeverityId=v.SeverityId
+  ORDER BY v.CvssScore DESC`));
+app.get("/api/asset-groups", read(demo.assetGroups, `
+  SELECT g.AssetGroupId AS id, g.Name AS name, g.Description AS description,
+    (SELECT STRING_AGG(ast.Hostname, ', ') FROM siem.AssetGroupMembers m
+       JOIN siem.Assets ast ON ast.AssetId=m.AssetId WHERE m.AssetGroupId=g.AssetGroupId) AS members
+  FROM siem.AssetGroups g ORDER BY g.AssetGroupId`));
+app.get("/api/suppressions", read(demo.suppressions, `
+  SELECT sup.SuppressionId AS id, sup.RuleId AS ruleId, r.Name AS rule,
+    sup.AssetId AS assetId, ast.Hostname AS asset, sup.Reason AS reason,
+    sup.ExpiresAtUtc AS expiresAt, u.FullName AS createdBy,
+    CAST(CASE WHEN sup.ExpiresAtUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS bit) AS active
+  FROM siem.AlertSuppressions sup
+  LEFT JOIN siem.DetectionRules r ON r.RuleId=sup.RuleId
+  LEFT JOIN siem.Assets ast ON ast.AssetId=sup.AssetId
+  JOIN siem.Users u ON u.UserId=sup.CreatedByUserId ORDER BY sup.SuppressionId DESC`));
+app.get("/api/ingestion-batches", read(demo.batches, `
+  SELECT TOP 100 b.BatchId AS id, b.LogSourceId AS logSourceId, ls.SourceType AS source,
+    b.IdempotencyKey AS idempotencyKey, b.Status AS status, b.EventCount AS eventCount,
+    b.RejectedCount AS rejectedCount, b.ReceivedAtUtc AS receivedAt
+  FROM siem.IngestionBatches b JOIN siem.LogSources ls ON ls.LogSourceId=b.LogSourceId
+  ORDER BY b.BatchId DESC`));
+app.get("/api/policies", wrap(async (req, res) => {
+  if (!isReady()) return res.json({ sla: demo.sla, retention: demo.retention,
+    severityLevels: demo.severityLevels, editable: false,
+    note: "SLA/retention edits are admin work (DENY for siem_app) — demo edits are in-memory only." });
+  const sla = await query(`SELECT UPPER(PriorityCode) AS priority, ResponseMinutes AS responseMinutes,
+    ContainmentMinutes AS containmentMinutes, ResolutionMinutes AS resolutionMinutes
+    FROM siem.SlaPolicies ORDER BY PriorityCode`);
+  const retention = await query(`SELECT DataClass AS dataClass, HotDays AS hotDays,
+    ArchiveDays AS archiveDays, LegalBasis AS legalBasis FROM siem.RetentionPolicies`);
+  const severityLevels = await query(
+    "SELECT SeverityId AS id, Code AS code, DisplayName AS displayName, RankOrder AS [rank] FROM siem.SeverityLevels ORDER BY RankOrder");
+  res.json({ sla, retention, severityLevels, editable: false,
+    note: "SLA/retention edits are admin work (DENY for siem_app) — change them in SSMS as admin." });
+}));
+app.get("/api/evidence", read(demo.evidence, `
+  SELECT e.EvidenceId AS id, e.IncidentId AS incidentId, e.EvidenceType AS type,
+    e.FileName AS fileName, e.StoragePath AS storagePath, e.Sha256Hash AS sha256,
+    e.SizeBytes AS sizeBytes, e.IsLegalHold AS legalHold,
+    u.FullName AS collectedBy, e.CollectedAtUtc AS collectedAt
+  FROM siem.Evidence e JOIN siem.Users u ON u.UserId=e.CollectedByUserId
+  ORDER BY e.EvidenceId DESC`));
+app.get("/api/response-actions", read(demo.responseActions, `
+  SELECT a.ActionId AS id, a.IncidentId AS incidentId, a.ActionType AS type, a.Target AS target,
+    a.Status AS status, a.Result AS result, a.RollbackPlan AS rollbackPlan,
+    u.FullName AS performedBy, a.PerformedAtUtc AS performedAt
+  FROM siem.ResponseActions a LEFT JOIN siem.Users u ON u.UserId=a.PerformedByUserId
+  ORDER BY a.ActionId DESC`));
+
+/* ------------------------------------------- dossier / parity mutations */
+const ACTION_TYPES = ["block_ip","isolate_host","disable_account","reset_password","quarantine_file","patch_system","restore_backup","notify_stakeholders","revoke_sessions","other"];
+const ACTION_STATUSES = ["planned","in_progress","completed","failed","rolled_back"];
+app.post("/api/incidents", wrap(async (req, res) => {
+  const b = req.body || {};
+  const title = String(b.title || "").trim();
+  if (title.length < 5) return res.status(400).json({ error: "title (min 5 chars) required" });
+  const category = ["malware","phishing","unauthorized_access","data_exfiltration","denial_of_service","insider_threat","vulnerability_exploitation","policy_violation","other"].includes(b.category) ? b.category : "other";
+  const priority = ["p1","p2","p3","p4"].includes(String(b.priority || "").toLowerCase()) ? String(b.priority).toLowerCase() : "p3";
+  const severityId = Math.min(5, Math.max(1, parseInt(b.severityId, 10) || 3));
+  const assigned = parseInt(b.assignedToUserId, 10) || null;
+  if (!isReady()) {
+    const id = Math.max(0, ...demo.incidents.map(i => i.id)) + 1;
+    demo.incidents.unshift({ id, number:"INC-2026-" + String(id).padStart(5,"0"), title, category,
+      priority:priority.toUpperCase(), severity:["info","low","medium","high","critical"][severityId-1],
+      status:"open", asset:null, assignee:null, assignedToUserId:assigned, slaBreached:false });
+    demo.timeline.push({ id:Math.max(0,...demo.timeline.map(t=>t.id))+1, incidentId:id, action:"created",
+      details:"Incident created: " + title, actor:"Ayesha Khan", createdAt:new Date().toISOString() });
+    return res.json({ ok:true, source:"demo", incidentId:id });
+  }
+  const rows = await query(`INSERT siem.Incidents (Title, Description, Category, PriorityCode,
+      SeverityId, AssignedToUserId, ReportedByUserId)
+    OUTPUT INSERTED.IncidentId AS id, INSERTED.IncidentNumber AS number
+    VALUES (@title, @description, @category, @priority, @severityId, @assigned, @actor)`,
+    { title, description: b.description || null, category, priority, severityId, assigned, actor: actorUserId });
+  res.json({ ok:true, source:dbType(), incidentId:rows[0].id, number:rows[0].number });
+}));
+app.post("/api/incidents/:id/actions", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const b = req.body || {};
+  if (!ACTION_TYPES.includes(b.type) || !String(b.target || "").trim())
+    return res.status(400).json({ error: "valid action type and target required" });
+  const status = ACTION_STATUSES.includes(b.status) ? b.status : "planned";
+  if (!isReady()) {
+    const aid = Math.max(0, ...demo.responseActions.map(a => a.id)) + 1;
+    demo.responseActions.push({ id:aid, incidentId:id, type:b.type, target:b.target.trim(), status,
+      performedBy: status==="completed" ? "Ayesha Khan" : null,
+      performedAt: status==="completed" ? new Date().toISOString() : null,
+      result:b.result || null, rollbackPlan:b.rollbackPlan || null });
+    return res.json({ ok:true, source:"demo", actionId:aid });
+  }
+  const rows = await query(`INSERT siem.ResponseActions
+      (IncidentId, ActionType, Target, Status, PerformedByUserId, PerformedAtUtc, Result, RollbackPlan)
+    OUTPUT INSERTED.ActionId AS id
+    VALUES (@id, @type, @target, @status,
+      CASE WHEN @status='completed' THEN @actor ELSE NULL END,
+      CASE WHEN @status='completed' THEN SYSUTCDATETIME() ELSE NULL END, @result, @rollback)`,
+    { id, type:b.type, target:b.target.trim(), status, actor:actorUserId,
+      result:b.result || null, rollback:b.rollbackPlan || null });
+  res.json({ ok:true, source:dbType(), actionId:rows[0].id });
+}));
+app.post("/api/response-actions/:id/status", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const status = (req.body || {}).status;
+  if (!ACTION_STATUSES.includes(status)) return res.status(400).json({ error: "invalid status" });
+  if (!isReady()) {
+    const a = demo.responseActions.find(x => x.id === id);
+    if (!a) return res.status(404).json({ error: "action not found" });
+    a.status = status;
+    if (status === "completed") { a.performedBy = "Ayesha Khan"; a.performedAt = new Date().toISOString(); }
+    if ((req.body || {}).result) a.result = req.body.result;
+    return res.json({ ok:true, source:"demo" });
+  }
+  const rows = await query(`UPDATE siem.ResponseActions SET Status=@status,
+      Result=ISNULL(@result, Result),
+      PerformedByUserId=CASE WHEN @status='completed' THEN ISNULL(PerformedByUserId,@actor) ELSE PerformedByUserId END,
+      PerformedAtUtc=CASE WHEN @status='completed' THEN ISNULL(PerformedAtUtc,SYSUTCDATETIME()) ELSE PerformedAtUtc END
+    OUTPUT INSERTED.ActionId AS id WHERE ActionId=@id`,
+    { id, status, result:(req.body || {}).result || null, actor:actorUserId });
+  if (!rows.length) return res.status(404).json({ error: "action not found" });
+  res.json({ ok:true, source:dbType() });
+}));
+app.post("/api/incidents/:id/evidence", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const b = req.body || {};
+  const types = ["log_file","screenshot","memory_image","disk_image","packet_capture","email","report","other"];
+  const sha = String(b.sha256 || "").trim().toLowerCase();
+  if (!types.includes(b.type) || !String(b.fileName || "").trim() || !/^[0-9a-f]{64}$/.test(sha))
+    return res.status(400).json({ error: "valid type, fileName and 64-char hex sha256 required" });
+  const storagePath = String(b.storagePath || `evidence/INC-${id}/${b.fileName.trim()}`).slice(0, 850);
+  const sizeBytes = Math.max(0, parseInt(b.sizeBytes, 10) || 0);
+  if (!isReady()) {
+    const eid = Math.max(0, ...demo.evidence.map(e => e.id)) + 1;
+    demo.evidence.push({ id:eid, incidentId:id, type:b.type, fileName:b.fileName.trim(),
+      storagePath, sha256:sha, sizeBytes, collectedBy:"Ayesha Khan",
+      collectedAt:new Date().toISOString(), legalHold:!!b.legalHold });
+    return res.json({ ok:true, source:"demo", evidenceId:eid });
+  }
+  const rows = await query(`INSERT siem.Evidence
+      (IncidentId, EvidenceType, FileName, StoragePath, Sha256Hash, SizeBytes, CollectedByUserId, IsLegalHold)
+    OUTPUT INSERTED.EvidenceId AS id
+    VALUES (@id, @type, @fileName, @storagePath, @sha, @sizeBytes, @actor, @hold)`,
+    { id, type:b.type, fileName:b.fileName.trim(), storagePath, sha, sizeBytes,
+      actor:actorUserId, hold:b.legalHold ? 1 : 0 });
+  res.json({ ok:true, source:dbType(), evidenceId:rows[0].id });
+}));
+app.post("/api/evidence/:id/legal-hold", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const hold = (req.body || {}).legalHold;
+  if (!isReady()) {
+    const e = demo.evidence.find(x => x.id === id);
+    if (!e) return res.status(404).json({ error: "evidence not found" });
+    e.legalHold = hold === undefined ? !e.legalHold : !!hold;
+    return res.json({ ok:true, source:"demo", legalHold:e.legalHold });
+  }
+  // Trigger allows IsLegalHold change only; every other column immutable.
+  const rows = await query(`UPDATE siem.Evidence
+      SET IsLegalHold = CASE WHEN @hold IS NULL THEN 1-IsLegalHold ELSE CAST(@hold AS bit) END
+    OUTPUT INSERTED.IsLegalHold AS legalHold WHERE EvidenceId=@id`,
+    { id, hold: hold === undefined ? null : (hold ? 1 : 0) });
+  if (!rows.length) return res.status(404).json({ error: "evidence not found" });
+  res.json({ ok:true, source:dbType(), legalHold:!!rows[0].legalHold });
+}));
+app.post("/api/evidence/:id/custody", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const toUserId = parseInt((req.body || {}).toUserId, 10);
+  const purpose = String((req.body || {}).purpose || "").trim();
+  if (!toUserId || !purpose) return res.status(400).json({ error: "toUserId and purpose required" });
+  if (toUserId === actorUserId) return res.status(400).json({ error: "custody transfer must be to a different user (CK_Custody_DifferentUsers)" });
+  if (!isReady()) {
+    const cid = Math.max(0, ...demo.custody.map(c => c.id)) + 1;
+    const to = demo.users.find(u => u.id === toUserId);
+    demo.custody.push({ id:cid, evidenceId:id, fromUser:"Ayesha Khan",
+      toUser: to ? to.name : "user " + toUserId, purpose, transferredAt:new Date().toISOString() });
+    return res.json({ ok:true, source:"demo", custodyId:cid });
+  }
+  const rows = await query(`INSERT siem.EvidenceCustody (EvidenceId, FromUserId, ToUserId, Purpose)
+    OUTPUT INSERTED.CustodyId AS id VALUES (@id, @actor, @toUserId, @purpose)`,
+    { id, actor:actorUserId, toUserId, purpose });
+  res.json({ ok:true, source:dbType(), custodyId:rows[0].id });
+}));
+app.post("/api/incidents/:id/timeline", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const details = String((req.body || {}).details || "").trim();
+  const action = ["note","investigation","containment","eradication","recovery","escalation"].includes((req.body || {}).action)
+    ? req.body.action : "note";
+  if (!details) return res.status(400).json({ error: "details required" });
+  if (!isReady()) {
+    demo.timeline.push({ id:Math.max(0,...demo.timeline.map(t=>t.id))+1, incidentId:id, action,
+      details, actor:"Ayesha Khan", createdAt:new Date().toISOString() });
+    return res.json({ ok:true, source:"demo" });
+  }
+  const rows = await query(`INSERT siem.IncidentTimeline (IncidentId, ActorUserId, ActionType, Details)
+    OUTPUT INSERTED.TimelineId AS id VALUES (@id, @actor, @action, @details)`,
+    { id, actor:actorUserId, action, details });
+  res.json({ ok:true, source:dbType(), timelineId:rows[0].id });
+}));
+app.post("/api/incidents/:id/assets", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const assetId = parseInt((req.body || {}).assetId, 10);
+  const impact = ["affected","compromised","contained","cleared"].includes((req.body || {}).impact) ? req.body.impact : "affected";
+  if (!assetId) return res.status(400).json({ error: "assetId required" });
+  if (!isReady()) {
+    const a = demo.assets.find(x => x.id === assetId);
+    if (!a) return res.status(404).json({ error: "asset not found" });
+    if (!demo.incidentAssets.some(x => x.incidentId===id && x.assetId===assetId))
+      demo.incidentAssets.push({ incidentId:id, assetId, hostname:a.hostname, impact });
+    return res.json({ ok:true, source:"demo" });
+  }
+  await query(`MERGE siem.IncidentAssets AS t USING (SELECT @id AS IncidentId, @assetId AS AssetId) AS s
+      ON t.IncidentId=s.IncidentId AND t.AssetId=s.AssetId
+    WHEN MATCHED THEN UPDATE SET Impact=@impact
+    WHEN NOT MATCHED THEN INSERT (IncidentId, AssetId, Impact) VALUES (@id, @assetId, @impact);`,
+    { id, assetId, impact });
+  res.json({ ok:true, source:dbType() });
+}));
+app.post("/api/incidents/:id/iocs", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const iocId = parseInt((req.body || {}).iocId, 10);
+  if (!iocId) return res.status(400).json({ error: "iocId required" });
+  if (!isReady()) {
+    if (!demo.incidentIocs.some(x => x.incidentId===id && x.iocId===iocId))
+      demo.incidentIocs.push({ incidentId:id, iocId });
+    return res.json({ ok:true, source:"demo" });
+  }
+  await query(`IF NOT EXISTS (SELECT 1 FROM siem.IncidentIocs WHERE IncidentId=@id AND IocId=@iocId)
+    INSERT siem.IncidentIocs (IncidentId, IocId) VALUES (@id, @iocId);`, { id, iocId });
+  res.json({ ok:true, source:dbType() });
+}));
+app.post("/api/suppressions", wrap(async (req, res) => {
+  const b = req.body || {};
+  const ruleId = parseInt(b.ruleId, 10) || null;
+  const assetId = parseInt(b.assetId, 10) || null;
+  const reason = String(b.reason || "").trim();
+  const hours = Math.min(24*90, Math.max(1, parseInt(b.hours, 10) || 24));
+  if ((!ruleId && !assetId) || !reason)
+    return res.status(400).json({ error: "ruleId or assetId, and reason, required (CK_Suppressions_Scope)" });
+  if (!isReady()) {
+    const id = Math.max(0, ...demo.suppressions.map(x => x.id)) + 1;
+    const rule = demo.rules.find(r => r.id === ruleId);
+    const asset = demo.assets.find(a => a.id === assetId);
+    demo.suppressions.unshift({ id, ruleId, rule: rule ? rule.name : null, assetId,
+      asset: asset ? asset.hostname : null, reason, createdBy:"Ayesha Khan", active:true,
+      expiresAt:new Date(Date.now() + hours*3600e3).toISOString() });
+    if (rule) rule.suppressions += 1;
+    return res.json({ ok:true, source:"demo", suppressionId:id });
+  }
+  const rows = await query(`INSERT siem.AlertSuppressions
+      (RuleId, AssetId, Reason, CreatedByUserId, ExpiresAtUtc)
+    OUTPUT INSERTED.SuppressionId AS id
+    VALUES (@ruleId, @assetId, @reason, @actor, DATEADD(hour, @hours, SYSUTCDATETIME()))`,
+    { ruleId, assetId, reason, actor:actorUserId, hours });
+  res.json({ ok:true, source:dbType(), suppressionId:rows[0].id });
+}));
+app.delete("/api/suppressions/:id", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  if (!isReady()) {
+    const i = demo.suppressions.findIndex(x => x.id === id);
+    if (i < 0) return res.status(404).json({ error: "suppression not found" });
+    demo.suppressions.splice(i, 1);
+    return res.json({ ok:true, source:"demo" });
+  }
+  const rows = await query(
+    "DELETE siem.AlertSuppressions OUTPUT DELETED.SuppressionId AS id WHERE SuppressionId=@id", { id });
+  if (!rows.length) return res.status(404).json({ error: "suppression not found" });
+  res.json({ ok:true, source:dbType() });
+}));
+app.post("/api/rules/:id/versions", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const queryLogic = String((req.body || {}).queryLogic || "").trim();
+  const changeReason = String((req.body || {}).changeReason || "").trim();
+  if (!queryLogic || !changeReason) return res.status(400).json({ error: "queryLogic and changeReason required" });
+  if (!isReady()) {
+    const r = demo.rules.find(x => x.id === id);
+    if (!r) return res.status(404).json({ error: "rule not found" });
+    r.version += 1; r.versions += 1; r.queryLogic = queryLogic;
+    demo.ruleVersions.push({ ruleId:id, version:r.version, queryLogic, changeReason, createdBy:"Ayesha Khan" });
+    return res.json({ ok:true, source:"demo", version:r.version });
+  }
+  const rows = await query(`
+    DECLARE @next int = (SELECT ISNULL(MAX(RuleVersion),0)+1 FROM siem.DetectionRuleVersions WHERE RuleId=@id);
+    INSERT siem.DetectionRuleVersions (RuleId, RuleVersion, QueryLogic, ChangeReason, CreatedByUserId)
+    VALUES (@id, @next, @queryLogic, @changeReason, @actor);
+    UPDATE siem.DetectionRules SET CurrentVersion=@next WHERE RuleId=@id AND DeletedAtUtc IS NULL;
+    SELECT @next AS version;`, { id, queryLogic, changeReason, actor:actorUserId });
+  res.json({ ok:true, source:dbType(), version:rows[0].version });
+}));
+app.post("/api/iocs/:id/toggle", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  if (!isReady()) {
+    const i = demo.iocs.find(x => x.id === id);
+    if (!i) return res.status(404).json({ error: "ioc not found" });
+    i.active = !i.active;
+    return res.json({ ok:true, source:"demo", active:i.active });
+  }
+  const rows = await query(`UPDATE siem.Iocs SET IsActive=1-IsActive
+    OUTPUT INSERTED.IsActive AS active WHERE IocId=@id`, { id });
+  if (!rows.length) return res.status(404).json({ error: "ioc not found" });
+  res.json({ ok:true, source:dbType(), active:!!rows[0].active });
+}));
+app.post("/api/iocs/:id/sightings", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const assetId = parseInt((req.body || {}).assetId, 10) || null;
+  if (!isReady()) {
+    const ioc = demo.iocs.find(x => x.id === id);
+    if (!ioc) return res.status(404).json({ error: "ioc not found" });
+    ioc.sightings += 1;
+    const asset = demo.assets.find(a => a.id === assetId);
+    demo.sightings.push({ id:demo.sightings.length+1, iocId:id,
+      asset: asset ? asset.hostname : null, seenAt:new Date().toISOString() });
+    return res.json({ ok:true, source:"demo" });
+  }
+  const rows = await query(`INSERT siem.IocSightings (IocId, AssetId)
+    OUTPUT INSERTED.SightingId AS id VALUES (@id, @assetId);
+    UPDATE siem.Iocs SET LastSeenAtUtc=SYSUTCDATETIME() WHERE IocId=@id;`, { id, assetId });
+  res.json({ ok:true, source:dbType(), sightingId:rows[0].id });
+}));
+app.post("/api/log-sources/:id/status", wrap(async (req, res) => {
+  const id = validId(req, res); if (id === null) return;
+  const status = (req.body || {}).status;
+  if (!["healthy","delayed","down","disabled"].includes(status))
+    return res.status(400).json({ error: "invalid status" });
+  if (!isReady()) {
+    const src = demo.logSources.find(x => x.id === id);
+    if (!src) return res.status(404).json({ error: "log source not found" });
+    src.status = status;
+    return res.json({ ok:true, source:"demo" });
+  }
+  const rows = await query(`UPDATE siem.LogSources SET Status=@status
+    OUTPUT INSERTED.LogSourceId AS id WHERE LogSourceId=@id`, { id, status });
+  if (!rows.length) return res.status(404).json({ error: "log source not found" });
+  res.json({ ok:true, source:dbType() });
+}));
+app.post("/api/events", wrap(async (req, res) => {
+  const b = req.body || {};
+  const logSourceId = parseInt(b.logSourceId, 10);
+  const eventType = String(b.eventType || "").trim();
+  const message = String(b.message || "").trim();
+  if (!logSourceId || !eventType || !message)
+    return res.status(400).json({ error: "logSourceId, eventType and message required" });
+  const severityId = Math.min(5, Math.max(1, parseInt(b.severityId, 10) || 3));
+  const externalId = String(b.externalEventId || `console-manual-${Date.now()}`).slice(0, 200);
+  if (!isReady()) {
+    const src = demo.logSources.find(x => x.id === logSourceId);
+    const asset = demo.assets.find(a => a.id === parseInt(b.assetId, 10));
+    const id = Math.max(0, ...demo.events.map(e => e.id)) + 1;
+    demo.events.unshift({ id, source: src ? src.type : "manual", event_type:eventType,
+      outcome:["success","failure","unknown"].includes(b.outcome) ? b.outcome : "unknown",
+      severity:["info","low","medium","high","critical"][severityId-1],
+      asset: asset ? asset.hostname : null, username:b.username || null,
+      source_ip:b.sourceIp || null, message });
+    return res.json({ ok:true, source:"demo", eventId:id, wasInserted:true });
+  }
+  const rows = await query(`
+    DECLARE @eventId bigint, @wasInserted bit;
+    EXEC siem.usp_IngestEvent @LogSourceId=@logSourceId, @ExternalEventId=@externalId,
+      @EventTimeUtc=@eventTime, @EventType=@eventType, @SeverityId=@severityId,
+      @Message=@message, @AssetId=@assetId, @SourceIp=@sourceIp,
+      @DestinationIp=@destinationIp, @Username=@username, @Outcome=@outcome,
+      @NormalizedJson=N'{"action":"manual","origin":"local-console"}',
+      @EventId=@eventId OUTPUT, @WasInserted=@wasInserted OUTPUT;
+    SELECT @eventId AS eventId, @wasInserted AS wasInserted;`,
+    { logSourceId, externalId, eventTime:new Date(), eventType, severityId, message,
+      assetId:parseInt(b.assetId,10) || null, sourceIp:b.sourceIp || null,
+      destinationIp:b.destinationIp || null, username:b.username || null,
+      outcome:["success","failure","unknown"].includes(b.outcome) ? b.outcome : "unknown" });
+  res.json({ ok:true, source:dbType(), eventId:rows[0].eventId, wasInserted:!!rows[0].wasInserted });
+}));
+app.put("/api/policies/sla/:priority", wrap(async (req, res) => {
+  const priority = String(req.params.priority || "").toUpperCase();
+  const b = req.body || {};
+  const vals = [b.responseMinutes, b.containmentMinutes, b.resolutionMinutes].map(x => parseInt(x, 10));
+  if (!["P1","P2","P3","P4"].includes(priority) || vals.some(v => !v || v <= 0) ||
+      !(vals[0] <= vals[1] && vals[1] <= vals[2]))
+    return res.status(400).json({ error: "valid priority and ordered positive minutes required (CK_SlaPolicies_Order)" });
+  if (!isReady()) {
+    const row = demo.sla.find(x => x.priority === priority);
+    Object.assign(row, { responseMinutes:vals[0], containmentMinutes:vals[1], resolutionMinutes:vals[2] });
+    return res.json({ ok:true, source:"demo", note:"demo edit only — DB policy edits are admin work" });
+  }
+  await query(`UPDATE siem.SlaPolicies SET ResponseMinutes=@r, ContainmentMinutes=@c,
+      ResolutionMinutes=@res WHERE PriorityCode=@p`,
+    { r:vals[0], c:vals[1], res:vals[2], p:priority.toLowerCase() });
+  res.json({ ok:true, source:dbType() });
+}));
+app.put("/api/policies/retention/:dataClass", wrap(async (req, res) => {
+  const dataClass = String(req.params.dataClass || "");
+  const hotDays = parseInt((req.body || {}).hotDays, 10);
+  const archiveDays = parseInt((req.body || {}).archiveDays, 10);
+  if (!dataClass || !hotDays || !archiveDays || archiveDays < hotDays)
+    return res.status(400).json({ error: "archiveDays must be >= hotDays (CK_Retention_Archive)" });
+  if (!isReady()) {
+    const row = demo.retention.find(x => x.dataClass === dataClass);
+    if (!row) return res.status(404).json({ error: "retention policy not found" });
+    Object.assign(row, { hotDays, archiveDays });
+    return res.json({ ok:true, source:"demo", note:"demo edit only — DB policy edits are admin work" });
+  }
+  const rows = await query(`UPDATE siem.RetentionPolicies SET HotDays=@hotDays,
+      ArchiveDays=@archiveDays, UpdatedAtUtc=SYSUTCDATETIME()
+    OUTPUT INSERTED.DataClass AS dataClass WHERE DataClass=@dataClass`,
+    { hotDays, archiveDays, dataClass });
+  if (!rows.length) return res.status(404).json({ error: "retention policy not found" });
+  res.json({ ok:true, source:dbType() });
+}));
+
 /* -------------------------------------------------------------- simulator */
 // Scenarios resolve seed rows by name; ingestion + alert creation go through
 // usp_IngestEvent / usp_CreateAlert so idempotency + fingerprint dedup are
@@ -541,9 +1273,15 @@ app.post("/api/simulate", wrap(async (req, res) => {
   const key = (req.body || {}).scenario;
   const s = SCENARIOS[key] || SCENARIOS.malware;
   if (!isReady()) {
+    const rule = demo.rules.find(r => r.name === s.rule);
+    const suppressed = demo.suppressions.some(x => x.active &&
+      new Date(x.expiresAt) > new Date() &&
+      ((rule && x.ruleId === rule.id) || x.asset === s.asset));
     demo.events.unshift({ id: Date.now(), source: s.sourceType, event_type: s.eventType,
       outcome: "failure", severity: ["info", "low", "medium", "high", "critical"][s.severityId - 1],
       asset: s.asset, username: s.username, source_ip: s.sourceIp, message: s.message });
+    if (suppressed) return res.json({ ok:true, source:"demo", suppressed:true,
+      message:"Event ingested; alert suppressed by an active suppression" });
     const existing = demo.alerts.find((a) => a.title === s.title && openAlert(a));
     if (existing) { existing.occurrences += 1; return res.json({ ok: true, source: "demo", deduplicated: true, alertId: existing.id }); }
     const id = Math.max(0, ...demo.alerts.map((a) => a.id)) + 1;
@@ -560,6 +1298,10 @@ app.post("/api/simulate", wrap(async (req, res) => {
     { rule: s.rule, asset: s.asset, sourceType: s.sourceType });
   if (!ids || !ids.assetId || !ids.logSourceId)
     return res.status(409).json({ error: "seed data not found — run database/sql-server/02-seed.sql against SIEM_DB first" });
+  const [sup] = await query(`SELECT TOP 1 SuppressionId AS id, Reason AS reason,
+      ExpiresAtUtc AS expiresAt FROM siem.AlertSuppressions
+    WHERE ExpiresAtUtc > SYSUTCDATETIME() AND (RuleId=@ruleId OR AssetId=@assetId)`,
+    { ruleId: ids.ruleId, assetId: ids.assetId });
   const now = new Date();
   const rows = await query(`
     DECLARE @eventId bigint, @wasInserted bit, @alertId bigint, @wasNew bit;
@@ -568,16 +1310,21 @@ app.post("/api/simulate", wrap(async (req, res) => {
       @Message=@message, @AssetId=@assetId, @SourceIp=@sourceIp, @Username=@username,
       @Outcome='failure', @NormalizedJson=N'{"action":"simulate","origin":"local-console"}',
       @EventId=@eventId OUTPUT, @WasInserted=@wasInserted OUTPUT;
+    IF @suppressed = 0
     EXEC siem.usp_CreateAlert @RuleId=@ruleId, @RuleVersion=@ruleVersion, @AssetId=@assetId,
       @Title=@title, @SeverityId=@severityId, @RiskScore=@risk, @Fingerprint=@fingerprint,
       @AlertId=@alertId OUTPUT, @WasNew=@wasNew OUTPUT;
+    IF @suppressed = 0
     INSERT siem.AlertEvents (AlertId, EventTimeUtc, EventId) VALUES (@alertId, @eventTime, @eventId);
     SELECT @eventId AS eventId, @alertId AS alertId, @wasNew AS wasNew;`,
     { logSourceId: ids.logSourceId, externalId: `console-${key || "malware"}-${now.getTime()}`,
       eventTime: now, eventType: s.eventType, severityId: s.severityId, message: s.message,
       assetId: ids.assetId, sourceIp: s.sourceIp, username: s.username,
-      ruleId: ids.ruleId, ruleVersion: ids.ruleVersion, title: s.title,
+      ruleId: ids.ruleId, ruleVersion: ids.ruleVersion, title: s.title, suppressed: sup ? 1 : 0,
       risk: s.risk, fingerprint: s.fingerprint });
+  if (sup) return res.json({ ok:true, source:dbType(), suppressed:true,
+    suppressionId:sup.id, eventId:rows[0].eventId,
+    message:"Event ingested; alert suppressed: " + sup.reason });
   res.json({ ok: true, source: dbType(), deduplicated: !rows[0].wasNew,
     alertId: rows[0].alertId, eventId: rows[0].eventId });
 }));
