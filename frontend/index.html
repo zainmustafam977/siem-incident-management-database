@@ -380,6 +380,7 @@ const kv = (rows) => rows.filter(r => r[1] !== null && r[1] !== undefined && r[1
 
 const VIEWS = {
   async overview() {
+    if (!dash) dash = await api("/api/dashboard");
     const sevOrder = ["critical","high","medium","low","info"];
     const sevMap = Object.fromEntries((dash.severityBreakdown||[]).map(x => [x.severity, x.count]));
     const sevTotal = Math.max(1, dash.openAlerts);
