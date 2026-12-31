@@ -141,3 +141,37 @@ cd backend && npm install && npm start   # http://localhost:3000
 
 Without `DB_SERVER` the console serves the in-memory demo story only, and
 switches to real data automatically once a database becomes available.
+
+## Console parity (complete local = Space, on SIEM_DB)
+
+The local console now matches the Muse Space feature-for-feature, backed by
+the real `SIEM_DB` schema instead of hosted demo storage:
+
+- **Tabs:** Overview, Alerts, Incidents, Ingestion, Assets, Rules & MITRE,
+  IOCs, Access / RBAC, Audit Chain, System — with search, status/severity
+  filters and pagination on every list.
+- **Alerts:** acknowledge / assign / escalate / close with disposition,
+  multi-select create-incident-from-alerts, alert detail with linked events
+  and matching suppressions.
+- **Incident dossier:** timeline (append notes), comments, linked
+  alerts/assets/IOCs (link more), response actions (add + status), evidence
+  collection (metadata + SHA-256), legal-hold toggle, chain-of-custody
+  transfers. Manual incident creation included.
+- **Ingestion:** simulator (malware / brute force / exfiltration / phishing)
+  with active-suppression enforcement, manual ingestion via
+  `usp_IngestEvent`, log-source health toggle, ingestion batches.
+- **Assets / Rules / IOCs:** asset dossier (IP history, groups,
+  vulnerabilities), rule detail (version history + publish new version,
+  suppressions add/remove), IOC sightings + activate/deactivate.
+- **RBAC:** users with department (RLS) access, roles × permissions matrix,
+  departments. Identity changes stay admin work — the schema DENYs them to
+  `siem_app`, so the console shows them read-only with that note.
+- **System:** live schema counts, partitions, migrations, SLA / retention /
+  severity policies (policy edits are admin work in the DB; the console
+  attempts them and surfaces the permission error honestly), MTTR, evidence,
+  suppressions, vulnerability and asset-group catalogues.
+- **Demo rule unchanged:** demo data only while the database is unavailable;
+  every tab works in demo with the same shapes. When connected, all data
+  comes from `SIEM_DB` and mutations use stored procedures where they exist
+  (`usp_IngestEvent`, `usp_CreateAlert`, `usp_CreateIncidentFromAlerts`,
+  `usp_TransitionIncident`, `usp_AssignIncident`, `usp_VerifyAuditChain`).
