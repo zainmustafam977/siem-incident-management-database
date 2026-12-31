@@ -22,6 +22,7 @@ database, the API and the console all run locally.
 9. [Updating to the latest version](#9-updating-to-the-latest-version)
 10. [Security notes](#10-security-notes)
 11. [FAQ](#11-faq)
+12. [References](#12-references)
 
 ---
 
@@ -71,6 +72,20 @@ runs against the real schema:
                                                   |  hash-chained audit  |
                                                   +----------------------+
 ```
+
+![Architecture diagram](docs/images/05-architecture.png)
+
+*Figure: Browser console → Node.js API → SQL Server `SIEM_DB`, with the
+in-memory demo fallback used only while the database is unavailable.*
+
+![Setup options flowchart](docs/images/06-setup-flow.png)
+
+*Figure: Choose Option A (Docker), Option B (Windows + SSMS) or Option C
+(demo only), then verify at http://localhost:3000.*
+
+For the full database design, see the detailed
+[ERD diagram (SVG)](erd/SIEM-ERD-Diagram.svg) — all 40 tables, columns and
+relationships generated from the schema.
 
 Data flow inside the database:
 **Log Collection → Security Event → Alert → Investigation → Incident → Response → Closure.**
@@ -282,8 +297,16 @@ The Node driver connects over TCP, so:
    (Start menu → "SQL Server Configuration Manager").
 2. **SQL Server Network Configuration → Protocols for MSSQLSERVER**.
 3. Right-click **TCP/IP → Enable**.
+
+![Enable TCP/IP](docs/images/01-enable-tcpip.png)
+
+*Figure: SQL Server Configuration Manager → Protocols for MSSQLSERVER →
+TCP/IP set to Enabled.*
+
 4. **SQL Server Services** → right-click **SQL Server (MSSQLSERVER) →
-   Restart**.
+   Restart** (see the restart screenshot in Step 4.3 below — the same
+   restart applies after both changes, so you can enable TCP/IP, set
+   mixed-mode authentication, then restart once).
 
 Skip this and the backend log shows:
 `Failed to connect to localhost:1433 - Could not connect (sequence)`.
@@ -294,10 +317,28 @@ The console uses a SQL login (`siem_console`), not Windows authentication:
 
 1. In SSMS, connect to your instance, right-click the server name in
    Object Explorer → **Properties**.
+
+![Open server Properties](docs/images/02-open-properties.png)
+
+*Figure: In SSMS Object Explorer, right-click the server name and choose
+Properties (bottom of the menu).*
+
 2. **Security** page → select **SQL Server and Windows Authentication
    mode** → **OK**.
+
+![Mixed-mode authentication](docs/images/03-mixed-mode-auth.png)
+
+*Figure: Server Properties → Security → "SQL Server and Windows
+Authentication mode" selected, then OK.*
+
 3. Restart the SQL Server service (Configuration Manager, as above, or
    right-click the server in SSMS → **Restart**).
+
+![Restart SQL Server service](docs/images/04-restart-service.png)
+
+*Figure: SQL Server Configuration Manager → SQL Server Services →
+right-click SQL Server (MSSQLSERVER) → Restart. Required after enabling
+TCP/IP and after changing the authentication mode.*
 
 Skip this and the backend log shows:
 `Login failed for user 'siem_console'`.
@@ -863,6 +904,282 @@ the instance are untouched.
 **Backend only:** Ctrl+C, delete `backend\node_modules`, `npm install`,
 `npm start` — fixes corrupted dependencies.
 
+### SSMS cannot connect to the server at all
+
+- **Symptom:** SSMS shows "Cannot connect to ..." (error 18456, 53 or 40)
+  before you can run any script.
+- **Cause:** SQL Server service stopped, wrong server name, or (for SQL
+  logins) mixed-mode authentication not yet enabled.
+- **Fix:**
+  1. Open **SQL Server Configuration Manager → SQL Server Services** and
+     confirm **SQL Server (MSSQLSERVER)** is **Running**. If not,
+     right-click → **Start** (see Figure in Step 4.3).
+  2. In SSMS, connect with server name `localhost` (or `.` for the local
+     default instance) and **Windows Authentication** first — that always
+     works for the installing user.
+  3. Once connected, enable mixed-mode authentication (Step 4.3) if you
+     need SQL logins such as `siem_console`.
+- **Verify:** Object Explorer shows your instance with Databases expanded;
+  `SELECT @@VERSION;` returns your SQL Server version.
+
+### SQL Server service stopped / will not start
+
+- **Symptom:** Backend cannot connect; SSMS cannot connect; service shows
+  Stopped.
+- **Cause:** Service set to Manual, stopped after an update/reboot, or a
+  startup failure.
+- **Fix:**
+  1. Configuration Manager → **SQL Server Services** → right-click
+     **SQL Server (MSSQLSERVER)** → **Start**.
+  2. Set **Start Mode** to **Automatic** (right-click → Properties) so it
+     survives reboots.
+  3. If Start fails, open **Event Viewer → Windows Logs → Application**
+     and read the newest MSSQLSERVER error — it names the cause (disk
+     full, corrupt master, permission).
+- **Verify:** Service State = Running; backend log changes to
+  `Connected to SQL Server localhost/SIEM_DB` within 15 seconds.
+
+### Port 1433 blocked by firewall
+
+- **Symptom:** SSMS on the same machine connects, but the backend (or
+  another machine) times out connecting to `localhost:1433`.
+- **Cause:** Windows Firewall blocking inbound TCP 1433, or TCP/IP
+  protocol still disabled.
+- **Fix:**
+  1. First confirm TCP/IP is Enabled (Step 4.2, Figure) and the service
+     was restarted afterwards.
+  2. For same-machine use, no firewall rule is normally needed. If a
+     prompt appeared and was denied, open **Windows Defender Firewall →
+     Allow an app** and allow SQL Server / Node.js on Private networks.
+  3. Test from PowerShell: `Test-NetConnection localhost -Port 1433` —
+     `TcpTestSucceeded : True` means the port is reachable.
+- **Verify:** `Test-NetConnection` succeeds and the backend connects.
+
+### Node.js version too old
+
+- **Symptom:** `npm install` or `npm start` fails with syntax errors
+  (e.g. `Unexpected token`) or engine warnings.
+- **Cause:** Node older than 18; the backend needs modern Node (20 LTS
+  recommended).
+- **Fix:**
+  1. Check: `node --version` and `npm --version`.
+  2. Install the current LTS from https://nodejs.org/en/download .
+  3. Close and reopen PowerShell (PATH refresh), check versions again,
+     then `cd backend; npm install; npm start`.
+- **Verify:** `node --version` shows v20+ and the backend starts.
+
+### npm install fails (network / proxy / registry)
+
+- **Symptom:** `npm install` hangs or errors with `ETIMEDOUT`,
+  `ECONNRESET`, `403`, or certificate errors.
+- **Cause:** No internet, a proxy/firewall, or a broken npm cache.
+- **Fix:**
+  1. Confirm normal internet access in the browser.
+  2. Retry once: `npm install` (transient failures are common).
+  3. Clear cache: `npm cache clean --force`, delete
+     `backend\node_modules` and `backend\package-lock.json` only if the
+     lockfile is corrupt, then `npm install` again.
+  4. Behind a corporate/university proxy, set it:
+     `npm config set proxy http://proxy:port` and
+     `npm config set https-proxy http://proxy:port` (ask your network
+     admin for values; remove later with `npm config delete proxy`).
+- **Verify:** `npm install` finishes with "added N packages" and
+  `npm start` runs.
+
+### git is not recognized
+
+- **Symptom:** PowerShell: `git : The term 'git' is not recognized...`
+- **Cause:** Git not installed, or installed but PATH not refreshed.
+- **Fix:**
+  1. Install Git from https://git-scm.com/downloads (accept defaults;
+     keep "Git from the command line" selected).
+  2. Close and reopen PowerShell.
+  3. Check: `git --version`.
+- **Verify:** Version prints; `git clone ...` works.
+
+### Cloned into the wrong folder / cannot find backend
+
+- **Symptom:** `cd backend` fails, or folders look doubled
+  (`siem-incident-management-database\siem-incident-management-database`).
+- **Cause:** `git clone` was run inside an existing copy, or you are one
+  level too high/low.
+- **Fix:**
+  1. Run `dir` (PowerShell) or `ls`. The repository root contains
+     `README.md`, `backend`, `frontend`, `database`, `local`.
+  2. `cd` into the folder that contains `backend`, then `cd backend`.
+  3. If nested copies exist, keep the inner complete one and delete the
+     outer duplicate later — do not mix files between copies.
+- **Verify:** `dir` inside `backend` shows `package.json` and
+  `server.js`.
+
+### PowerShell environment variables lost in a new window
+
+- **Symptom:** Backend worked yesterday; today in a new PowerShell window
+  it starts in demo mode or with the wrong database.
+- **Cause:** `$env:DB_PASSWORD=...` etc. live only in that window.
+- **Fix:**
+  1. Re-set all variables in the new window before `npm start`
+     (Step 4.7 block).
+  2. Or persist them for your user (new windows inherit):
+     `[Environment]::SetEnvironmentVariable("DB_USER","siem_console","User")`
+     — repeat per variable. Avoid persisting the password on shared
+     machines.
+- **Verify:** `echo $env:DB_USER` prints `siem_console` in the window
+  that runs `npm start`; badge shows SQL Server connected.
+
+### Backend starts but badge still says demo
+
+- **Symptom:** Console loads, badge is demo, log repeats
+  `Database not available yet...`.
+- **Cause:** One of: DB env vars missing, TCP/IP disabled, mixed-mode
+  off, wrong password, `SIEM_DB` schema not installed, service stopped.
+- **Fix:**
+  1. Read the exact reason after the colon in the backend log — it names
+     the cause (connection vs login vs permission vs missing object).
+  2. Match it to the entry above: connection → TCP/IP + service +
+     firewall; login failed → mixed-mode + password; invalid object →
+     run scripts 00–02 in `SIEM_DB`.
+  3. Wait 15 seconds after fixing (auto-retry) or restart the backend.
+- **Verify:** Log shows `Connected to SQL Server localhost/SIEM_DB` and
+  the badge turns green.
+
+### Console blank, broken, or showing the old version
+
+- **Symptom:** Page is blank, buttons do nothing, or a fix you pulled is
+  not visible.
+- **Cause:** Browser cache serving the old frontend, or backend not
+  restarted after `git pull`.
+- **Fix:**
+  1. Hard-refresh: **Ctrl+Shift+R**.
+  2. Restart the backend (Ctrl+C → `npm start`) so the new API code runs.
+  3. Confirm the backend log has no repeating errors; open
+     http://localhost:3000/api/health — it should return JSON.
+- **Verify:** Console loads with current tabs and the health endpoint
+  responds.
+
+### Closing an alert/incident fails (old version)
+
+- **Symptom:** Close returns an error / 409 on an older checkout.
+- **Cause:** Older builds did not set `ClosedAtUtc` atomically, so the
+  database CHECK constraint refused the close. Fixed in current code.
+- **Fix:**
+  1. `git pull` to the latest version.
+  2. Run `database/sql-server/06-upgrade-2026-12-31.sql` once in
+     `SIEM_DB` (existing installs).
+  3. Restart the backend and hard-refresh (Ctrl+Shift+R).
+- **Verify:** Close an alert with a closure reason — it succeeds and the
+  audit chain gains an entry.
+
+### Docker Desktop / WSL2 not running
+
+- **Symptom:** `docker compose up` errors with "cannot connect to the
+  Docker daemon" or WSL messages.
+- **Cause:** Docker Desktop not started, or WSL2 backend not installed/
+  updated on Windows.
+- **Fix:**
+  1. Start **Docker Desktop** and wait until it says running (whale icon
+     steady).
+  2. If it complains about WSL, run `wsl --update` in PowerShell, then
+     restart Docker Desktop.
+  3. Check: `docker version` and `docker compose version`.
+  4. Retry from `local\`: `docker compose up --build`.
+- **Verify:** `docker ps` lists the SIEM containers; console loads.
+
+### Docker compose port conflict
+
+- **Symptom:** Compose fails: "port is already allocated" for 3000 or
+  1433.
+- **Cause:** A local SQL Server already uses 1433, or another app/backend
+  uses 3000.
+- **Fix:**
+  1. Find the owner: `netstat -ano | findstr :1433` (and `:3000`).
+  2. Stop the conflicting app, or stop your local backend (Ctrl+C)
+     before starting Docker.
+  3. If you must keep local SQL Server running, use Option B instead of
+     Docker — do not run both against the same ports.
+- **Verify:** `docker compose up --build` starts all services; health
+  endpoint responds.
+
+### SQL password expired / must change / login disabled
+
+- **Symptom:** `Login failed for user 'siem_console'` even with the
+  correct password; or SSMS says the password must be changed.
+- **Cause:** Password policy expiration, "must change at next login", or
+  the login was disabled.
+- **Fix (as sysadmin in SSMS):**
+  1. `ALTER LOGIN siem_console WITH PASSWORD = N'<new-strong-password>', CHECK_EXPIRATION = OFF;`
+  2. `ALTER LOGIN siem_console ENABLE;`
+  3. Update `DB_PASSWORD` to match and restart the backend.
+- **Verify:** Backend connects; badge green.
+
+### Database SIEM_DB already exists
+
+- **Symptom:** Running `00-create-database.sql` or setup again and you are
+  unsure whether existing data will be wiped.
+- **Cause:** A previous install already created `SIEM_DB`.
+- **Fix:**
+  1. Do not re-run `01-schema.sql`/`02-seed.sql` (install-once; they will
+     error with "already exists" and change nothing useful).
+  2. For updates, run only the new numbered upgrade script(s).
+  3. For a truly fresh start, follow "Reset everything safely" above
+     (drop `SIEM_DB`, redo Steps 4.4–4.8).
+- **Verify:** `SELECT COUNT(*) FROM sys.tables;` in `SIEM_DB` = 41 and
+  the console shows your data.
+
+### Seed duplicate / unique-key errors
+
+- **Symptom:** `02-seed.sql` fails with primary-key or unique violations.
+- **Cause:** Seed was already run on this database (it is install-once,
+  like the schema).
+- **Fix:**
+  1. If the console already shows the seeded P1/P2 story, you are done —
+     do not run seed again.
+  2. If the database is half-seeded, reset safely (drop `SIEM_DB`, redo
+     00 → 01 → 02 once, in order).
+- **Verify:** `siem.v_OpenIncidents` shows the seeded incidents exactly
+  once.
+
+### Edition error on Standard/Express (temporal / compat level)
+
+- **Symptom:** Schema script fails on temporal history retention or
+  compatibility level 160.
+- **Cause:** SQL Server Standard/Express edition; those features need
+  Developer or Enterprise.
+- **Fix:**
+  1. Check edition: `SELECT SERVERPROPERTY('Edition'), @@VERSION;`
+  2. Install **SQL Server Developer** (free, full-featured) from
+     https://www.microsoft.com/en-us/sql-server/sql-server-downloads and
+     install the schema there, or use Option A (Docker runs Developer).
+- **Verify:** Scripts 00–02 finish with no red errors.
+
+### Browser blocks localhost / page will not open
+
+- **Symptom:** Browser shows an error for http://localhost:3000 although
+  the backend log says it is running.
+- **Cause:** Wrong port, backend bound elsewhere, HTTPS forced by the
+  browser, or an extension/proxy intercepting localhost.
+- **Fix:**
+  1. Use exactly `http://localhost:3000` (http, not https).
+  2. Try `http://127.0.0.1:3000`.
+  3. Confirm the backend window still shows
+     `SIEM API running on port 3000` and no crash after it.
+  4. Try a private/incognito window to rule out extensions/cache.
+- **Verify:** Console masthead and badge load.
+
+### Antivirus / Windows Security blocking Node
+
+- **Symptom:** `npm start` or `node server.js` is blocked, quarantined,
+  or silently killed.
+- **Cause:** Over-eager antivirus heuristics on unsigned Node scripts /
+  new executables.
+- **Fix:**
+  1. Check **Windows Security → Protection history** for the block.
+  2. Allow the specific item (Node.js from nodejs.org) if it is the
+     official install; do not disable antivirus globally.
+  3. Reinstall Node LTS from the official site if the binary was
+     quarantined, then `npm install` again.
+- **Verify:** Backend stays running and the console loads.
+
 ---
 
 ## 9. Updating to the latest version
@@ -973,3 +1290,38 @@ then the matching entry in [Troubleshooting](#8-troubleshooting). For
 database questions, `SELECT @@VERSION;` and
 `SELECT COUNT(*) FROM sys.tables;` in `SIEM_DB` (expect 41) settle most
 of them.
+
+---
+
+## 12. References
+
+**Official downloads and Microsoft documentation**
+
+- SQL Server downloads (Developer edition):
+  https://www.microsoft.com/en-us/sql-server/sql-server-downloads
+- SQL Server Management Studio (SSMS) download:
+  https://learn.microsoft.com/en-us/sql/ssms/download-sql-server-management-studio-ssms
+- Enable or disable a server network protocol (TCP/IP):
+  https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/enable-or-disable-a-server-network-protocol
+- Change server authentication mode (mixed mode):
+  https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/change-server-authentication-mode
+- Docker Desktop documentation: https://docs.docker.com/desktop/
+- Node.js LTS download: https://nodejs.org/en/download
+- Git download: https://git-scm.com/downloads
+
+**Project documentation (in this repository)**
+
+- [README.md](README.md) — project overview, team, quick start
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — local-only deployment model
+- [docs/AUDIT-2026-12-31.md](docs/AUDIT-2026-12-31.md) — in-depth audit
+  report and fixes
+- [docs/RESEARCH-AND-DESIGN.md](docs/RESEARCH-AND-DESIGN.md) — database
+  principles and design decisions
+- [docs/SCHEMA-ANALYSIS.md](docs/SCHEMA-ANALYSIS.md) — structural schema
+  analysis
+- [docs/VERIFICATION-REPORT.md](docs/VERIFICATION-REPORT.md) — live
+  verification evidence
+- [erd/SIEM-ERD-Diagram.svg](erd/SIEM-ERD-Diagram.svg) — detailed ERD
+  (40 tables, generated from the schema)
+- [local/README-LOCAL.md](local/README-LOCAL.md) — Docker/local console
+  notes
