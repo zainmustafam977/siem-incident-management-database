@@ -21,14 +21,19 @@ const sql = require("mssql");
 let pool = null;
 let ready = false;
 let retryTimer = null;
+let initPromise = null;      // single-flight: concurrent initDb() share one attempt
+let legacyLogged = false;    // log the SIEM_APP -> SIEM_DB migration once, not per query
 
 const ACTOR_USER_ID = parseInt(process.env.SIEM_USER_ID || "1", 10) || 1;
 
 function effectiveDbName() {
   const name = process.env.DB_NAME || "SIEM_DB";
   if (/^SIEM_APP$/i.test(name)) {
-    console.log("DB_NAME=SIEM_APP is the legacy core-tables database; " +
-      "the full console uses SIEM_DB — connecting to SIEM_DB instead.");
+    if (!legacyLogged) {
+      legacyLogged = true;
+      console.log("DB_NAME=SIEM_APP is the legacy core-tables database; " +
+        "the full console uses SIEM_DB — connecting to SIEM_DB instead.");
+    }
     return "SIEM_DB";
   }
   return name;
@@ -38,7 +43,13 @@ const SESSION_PREFIX =
   `EXEC sys.sp_set_session_context @key = N'UserId', @value = ${ACTOR_USER_ID};` +
   `EXEC sys.sp_set_session_context @key = N'IsAdmin', @value = 1;`;
 
-async function initDb() {
+function initDb() {
+  if (initPromise) return initPromise;
+  initPromise = initDbOnce().finally(() => { initPromise = null; });
+  return initPromise;
+}
+
+async function initDbOnce() {
   if (!process.env.DB_SERVER) {
     console.log("No DB configured — demo data only (set DB_SERVER to use the database)");
     ready = false;
@@ -85,6 +96,11 @@ async function initDb() {
 }
 
 async function query(text, inputs = {}) {
+  if (!pool) {
+    const err = new Error("database not connected");
+    err.code = "ENOTCONNECTED";
+    throw err;
+  }
   try {
     const request = pool.request();
     for (const [key, value] of Object.entries(inputs)) request.input(key, value);
@@ -94,7 +110,10 @@ async function query(text, inputs = {}) {
     // Database lost mid-run: fall back to demo and reconnect in background.
     // Permission/state-machine errors (err.number set by SQL Server) are NOT
     // connection loss — surface them to the caller and stay connected.
-    const isConnLoss = !err.number || err.code === "ESOCKET" || err.code === "ECONNCLOSED";
+    // Classify by driver error code only: a SQL error without err.number
+    // (e.g. a client-side type error) must not flip the app to demo.
+    const isConnLoss = ["ESOCKET", "ECONNCLOSED", "ENOTCONNECTED", "ETIMEOUT",
+      "ELOGIN", "ECONNRESET", "ECONNREFUSED", "ENOTFOUND"].includes(err.code);
     if (ready && isConnLoss) {
       ready = false;
       console.error("Database connection lost, demo data only until it reconnects:", err.message);

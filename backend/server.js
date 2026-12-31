@@ -11,7 +11,17 @@ const app = express();
 // Same-origin only: the backend serves the frontend, so no CORS is needed.
 app.use(express.json({ limit: "100kb" }));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-const validId = (req, res) => { const id = parseInt(req.params.id, 10); if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "invalid id" }); return null; } return id; };
+const validId = (req, res) => {
+  if (!/^\d+$/.test(String(req.params.id))) { res.status(400).json({ error: "invalid id" }); return null; }
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: "invalid id" }); return null; }
+  return id;
+};
+// Body ids: strict positive integer or null (never parseInt("3abc") === 3).
+const bodyId = (v) => (/^\d+$/.test(String(v ?? "").trim()) && parseInt(v, 10) > 0 ? parseInt(v, 10) : null);
+// Clip free text to the column width so over-long input cannot 500/truncate silently in SQL.
+const clip = (v, n) => (v === null || v === undefined ? null : String(v).slice(0, n));
+const clipTrim = (v, n) => clip(String(v ?? "").trim(), n);
 app.use(express.static(path.join(__dirname, "..", "frontend")));
 
 /* ------------------------------------------------------------------ demo */
@@ -519,20 +529,25 @@ app.post("/api/alerts/:id/status", wrap(async (req, res) => {
   if (!isReady()) {
     const a = demo.alerts.find((x) => x.id === id);
     if (!a) return res.status(404).json({ error: "alert not found" });
-    a.status = status; a.closureReason = status.startsWith('closed') ? ((req.body||{}).closureReason||null) : null;
+    a.status = status; a.closureReason = status.startsWith('closed') ? clipTrim((req.body||{}).closureReason, 1000) || null : null;
+    a.closedAt = status.startsWith('closed') ? new Date().toISOString() : null;
+    a.closedByUserId = status.startsWith('closed') ? actorUserId : null;
     return res.json({ ok: true, source: "demo" });
   }
+  // CK_Alerts_ClosedConsistency: closed_* requires ClosedAtUtc, open requires NULL.
   const rows = await query(
     `UPDATE siem.Alerts SET Status=@s,
-       ClosureReason = CASE WHEN @s LIKE 'closed%' THEN @reason ELSE NULL END
+       ClosureReason = CASE WHEN @s LIKE 'closed%' THEN @reason ELSE NULL END,
+       ClosedAtUtc = CASE WHEN @s LIKE 'closed%' THEN SYSUTCDATETIME() ELSE NULL END,
+       ClosedByUserId = CASE WHEN @s LIKE 'closed%' THEN @actor ELSE NULL END
      OUTPUT INSERTED.AlertId AS id WHERE AlertId=@id`,
-    { s: status, id, reason: ((req.body || {}).closureReason || "").trim() || null });
+    { s: status, id, actor: actorUserId, reason: clipTrim((req.body || {}).closureReason, 1000) || null });
   if (!rows.length) return res.status(404).json({ error: "alert not found" });
   res.json({ ok: true, source: dbType() });
 }));
 app.post("/api/alerts/:id/assign", wrap(async (req, res) => {
-  const userId = parseInt((req.body || {}).userId, 10);
-  if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: "invalid userId" });
+  const userId = bodyId((req.body || {}).userId);
+  if (!userId) return res.status(400).json({ error: "invalid userId" });
   const id = validId(req, res); if (id === null) return;
   if (!isReady()) {
     const a = demo.alerts.find((x) => x.id === id);
@@ -552,7 +567,7 @@ const INCIDENT_STATUSES = ["open", "investigating", "contained", "eradicated", "
 const INCIDENT_ALIAS = { new: "open", triaged: "investigating" };
 app.post("/api/incidents/:id/transition", wrap(async (req, res) => {
   const status = INCIDENT_ALIAS[(req.body || {}).status] || (req.body || {}).status;
-  const rootCause = ((req.body || {}).rootCause || "").trim() || null;
+  const rootCause = clipTrim((req.body || {}).rootCause, 4000) || null;
   if (!INCIDENT_STATUSES.includes(status)) return res.status(400).json({ error: "invalid status" });
   if (status === "closed" && !rootCause)
     return res.status(400).json({ error: "rootCause is required to close an incident (CK_Incidents_RootCause)" });
@@ -563,13 +578,35 @@ app.post("/api/incidents/:id/transition", wrap(async (req, res) => {
     i.status = status;
     return res.json({ ok: true, source: "demo" });
   }
-  await query("EXEC siem.usp_TransitionIncident @IncidentId=@id, @NewStatus=@s, @RootCause=@rc",
-    { id, s: status, rc: rootCause });
+  try {
+    await query("EXEC siem.usp_TransitionIncident @IncidentId=@id, @NewStatus=@s, @RootCause=@rc",
+      { id, s: status, rc: rootCause });
+  } catch (err) {
+    // Older installs: proc did not set ClosedAtUtc, so closing tripped
+    // CK_Incidents_ClosedConsistency (547). Fall back to a direct update
+    // that sets status + ClosedAtUtc atomically (state-machine trigger
+    // still validates the transition). Run 06-upgrade-2026-12-31.sql to fix the proc.
+    if (err.number !== 547) throw err;
+    const rows = await query(
+      `UPDATE siem.Incidents SET Status=@s, RootCause=ISNULL(@rc, RootCause),
+         ClosedAtUtc = CASE WHEN @s='closed' THEN SYSUTCDATETIME() ELSE NULL END
+       OUTPUT INSERTED.IncidentId AS id WHERE IncidentId=@id`,
+      { id, s: status, rc: rootCause });
+    if (!rows.length) return res.status(404).json({ error: "incident not found" });
+    return res.json({ ok: true, source: dbType() });
+  }
+  // Belt-and-braces for any proc version: keep ClosedAtUtc consistent.
+  await query(
+    `UPDATE siem.Incidents
+     SET ClosedAtUtc = CASE WHEN Status='closed' THEN ISNULL(ClosedAtUtc, SYSUTCDATETIME()) ELSE NULL END
+     WHERE IncidentId=@id
+       AND ((Status='closed' AND ClosedAtUtc IS NULL) OR (Status<>'closed' AND ClosedAtUtc IS NOT NULL))`,
+    { id });
   res.json({ ok: true, source: dbType() });
 }));
 app.post("/api/incidents/:id/assign", wrap(async (req, res) => {
-  const userId = parseInt((req.body || {}).userId, 10);
-  if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: "invalid userId" });
+  const userId = bodyId((req.body || {}).userId);
+  if (!userId) return res.status(400).json({ error: "invalid userId" });
   const id = validId(req, res); if (id === null) return;
   if (!isReady()) {
     const i = demo.incidents.find((x) => x.id === id);
@@ -582,7 +619,7 @@ app.post("/api/incidents/:id/assign", wrap(async (req, res) => {
   res.json({ ok: true, source: dbType() });
 }));
 app.post("/api/incidents/:id/comment", wrap(async (req, res) => {
-  const body = ((req.body || {}).body || "").trim();
+  const body = clipTrim((req.body || {}).body, 4000);
   if (!body) return res.status(400).json({ error: "comment body required" });
   const id = validId(req, res); if (id === null) return;
   if (!isReady()) {
@@ -598,16 +635,17 @@ app.post("/api/incidents/:id/comment", wrap(async (req, res) => {
 }));
 app.post("/api/incidents/from-alerts", wrap(async (req, res) => {
   const b = req.body || {};
-  const alertIds = (Array.isArray(b.alertIds) ? b.alertIds : []).map((x) => parseInt(x, 10)).filter((x) => x > 0);
+  const alertIds = [...new Set((Array.isArray(b.alertIds) ? b.alertIds : [])
+    .map(bodyId).filter(Boolean))].slice(0, 100);
   if (!alertIds.length) return res.status(400).json({ error: "alertIds required" });
-  const title = (b.title || "Incident escalated from console").slice(0, 300);
+  const title = clip(b.title || "Incident escalated from console", 300);
   const category = ["malware", "phishing", "unauthorized_access", "data_exfiltration",
     "denial_of_service", "insider_threat", "vulnerability_exploitation", "policy_violation", "other"]
     .includes(b.category) ? b.category : "other";
   const priority = ["p1", "p2", "p3", "p4"].includes(String(b.priority || "").toLowerCase())
     ? String(b.priority).toLowerCase() : "p2";
   const severityId = Math.min(5, Math.max(1, parseInt(b.severityId, 10) || 4));
-  const assigned = parseInt(b.assignedToUserId, 10) || null;
+  const assigned = bodyId(b.assignedToUserId);
   if (!isReady()) {
     const id = Math.max(0, ...demo.incidents.map((i) => i.id)) + 1;
     demo.incidents.unshift({ id, number: "INC-2026-" + String(id).padStart(5, "0"), title,
@@ -616,7 +654,7 @@ app.post("/api/incidents/from-alerts", wrap(async (req, res) => {
     demo.alerts.forEach((a) => { if (alertIds.includes(a.id)) a.status = "escalated"; });
     return res.json({ ok: true, source: "demo", incidentId: id });
   }
-  const inputs = { title, category, priority, severityId, assigned, description: b.description || null };
+  const inputs = { title, category, priority, severityId, assigned, description: clip(b.description, 4000) || null };
   const values = alertIds.map((aid, i) => { inputs["a" + i] = aid; return `(@a${i})`; }).join(",");
   const rows = await query(`
     DECLARE @ids siem.AlertIdList; INSERT @ids VALUES ${values};
@@ -650,14 +688,14 @@ app.post("/api/iocs", wrap(async (req, res) => {
   const confidence = Math.min(100, Math.max(0, parseInt(b.confidence, 10) || 50));
   if (!isReady()) {
     const id = Math.max(0, ...demo.iocs.map((i) => i.id)) + 1;
-    demo.iocs.unshift({ id, type: b.type, value: b.value.trim().toLowerCase(), threat: b.threat || null,
-      confidence, source: b.source || "Local console", active: true, sightings: 0, incidents: 0 });
+    demo.iocs.unshift({ id, type: b.type, value: clipTrim(b.value, 800).toLowerCase(), threat: clip(b.threat, 150) || null,
+      confidence, source: clip(b.source, 200) || "Local console", active: true, sightings: 0, incidents: 0 });
     return res.json({ ok: true, source: "demo", iocId: id });
   }
   const rows = await query(
     `INSERT siem.Iocs (IocType, IocValue, ThreatType, Confidence, Source)
      OUTPUT INSERTED.IocId AS id VALUES (@type, @value, @threat, @confidence, @source)`,
-    { type: b.type, value: b.value.trim(), threat: b.threat || null, confidence, source: b.source || "Local console" });
+    { type: b.type, value: clipTrim(b.value, 800), threat: clip(b.threat, 150) || null, confidence, source: clip(b.source, 200) || "Local console" });
   res.json({ ok: true, source: dbType(), iocId: rows[0].id });
 }));
 app.post("/api/outbox/:id/retry", wrap(async (req, res) => {
@@ -897,12 +935,12 @@ const ACTION_TYPES = ["block_ip","isolate_host","disable_account","reset_passwor
 const ACTION_STATUSES = ["planned","in_progress","completed","failed","rolled_back"];
 app.post("/api/incidents", wrap(async (req, res) => {
   const b = req.body || {};
-  const title = String(b.title || "").trim();
+  const title = clipTrim(b.title, 300);
   if (title.length < 5) return res.status(400).json({ error: "title (min 5 chars) required" });
   const category = ["malware","phishing","unauthorized_access","data_exfiltration","denial_of_service","insider_threat","vulnerability_exploitation","policy_violation","other"].includes(b.category) ? b.category : "other";
   const priority = ["p1","p2","p3","p4"].includes(String(b.priority || "").toLowerCase()) ? String(b.priority).toLowerCase() : "p3";
   const severityId = Math.min(5, Math.max(1, parseInt(b.severityId, 10) || 3));
-  const assigned = parseInt(b.assignedToUserId, 10) || null;
+  const assigned = bodyId(b.assignedToUserId);
   if (!isReady()) {
     const id = Math.max(0, ...demo.incidents.map(i => i.id)) + 1;
     demo.incidents.unshift({ id, number:"INC-2026-" + String(id).padStart(5,"0"), title, category,
@@ -916,7 +954,7 @@ app.post("/api/incidents", wrap(async (req, res) => {
       SeverityId, AssignedToUserId, ReportedByUserId)
     OUTPUT INSERTED.IncidentId AS id, INSERTED.IncidentNumber AS number
     VALUES (@title, @description, @category, @priority, @severityId, @assigned, @actor)`,
-    { title, description: b.description || null, category, priority, severityId, assigned, actor: actorUserId });
+    { title, description: clip(b.description, 4000) || null, category, priority, severityId, assigned, actor: actorUserId });
   res.json({ ok:true, source:dbType(), incidentId:rows[0].id, number:rows[0].number });
 }));
 app.post("/api/incidents/:id/actions", wrap(async (req, res) => {
@@ -927,10 +965,10 @@ app.post("/api/incidents/:id/actions", wrap(async (req, res) => {
   const status = ACTION_STATUSES.includes(b.status) ? b.status : "planned";
   if (!isReady()) {
     const aid = Math.max(0, ...demo.responseActions.map(a => a.id)) + 1;
-    demo.responseActions.push({ id:aid, incidentId:id, type:b.type, target:b.target.trim(), status,
+    demo.responseActions.push({ id:aid, incidentId:id, type:b.type, target:clipTrim(b.target, 500), status,
       performedBy: status==="completed" ? "Ayesha Khan" : null,
       performedAt: status==="completed" ? new Date().toISOString() : null,
-      result:b.result || null, rollbackPlan:b.rollbackPlan || null });
+      result:clip(b.result, 2000) || null, rollbackPlan:clip(b.rollbackPlan, 1000) || null });
     return res.json({ ok:true, source:"demo", actionId:aid });
   }
   const rows = await query(`INSERT siem.ResponseActions
@@ -939,7 +977,7 @@ app.post("/api/incidents/:id/actions", wrap(async (req, res) => {
     VALUES (@id, @type, @target, @status,
       CASE WHEN @status='completed' THEN @actor ELSE NULL END,
       CASE WHEN @status='completed' THEN SYSUTCDATETIME() ELSE NULL END, @result, @rollback)`,
-    { id, type:b.type, target:b.target.trim(), status, actor:actorUserId,
+    { id, type:b.type, target:clipTrim(b.target, 500), status, actor:actorUserId,
       result:b.result || null, rollback:b.rollbackPlan || null });
   res.json({ ok:true, source:dbType(), actionId:rows[0].id });
 }));
@@ -952,7 +990,7 @@ app.post("/api/response-actions/:id/status", wrap(async (req, res) => {
     if (!a) return res.status(404).json({ error: "action not found" });
     a.status = status;
     if (status === "completed") { a.performedBy = "Ayesha Khan"; a.performedAt = new Date().toISOString(); }
-    if ((req.body || {}).result) a.result = req.body.result;
+    if ((req.body || {}).result) a.result = clip(req.body.result, 2000);
     return res.json({ ok:true, source:"demo" });
   }
   const rows = await query(`UPDATE siem.ResponseActions SET Status=@status,
@@ -960,7 +998,7 @@ app.post("/api/response-actions/:id/status", wrap(async (req, res) => {
       PerformedByUserId=CASE WHEN @status='completed' THEN ISNULL(PerformedByUserId,@actor) ELSE PerformedByUserId END,
       PerformedAtUtc=CASE WHEN @status='completed' THEN ISNULL(PerformedAtUtc,SYSUTCDATETIME()) ELSE PerformedAtUtc END
     OUTPUT INSERTED.ActionId AS id WHERE ActionId=@id`,
-    { id, status, result:(req.body || {}).result || null, actor:actorUserId });
+    { id, status, result:clip((req.body || {}).result, 2000) || null, actor:actorUserId });
   if (!rows.length) return res.status(404).json({ error: "action not found" });
   res.json({ ok:true, source:dbType() });
 }));
@@ -975,7 +1013,7 @@ app.post("/api/incidents/:id/evidence", wrap(async (req, res) => {
   const sizeBytes = Math.max(0, parseInt(b.sizeBytes, 10) || 0);
   if (!isReady()) {
     const eid = Math.max(0, ...demo.evidence.map(e => e.id)) + 1;
-    demo.evidence.push({ id:eid, incidentId:id, type:b.type, fileName:b.fileName.trim(),
+    demo.evidence.push({ id:eid, incidentId:id, type:b.type, fileName:clipTrim(b.fileName, 500),
       storagePath, sha256:sha, sizeBytes, collectedBy:"Ayesha Khan",
       collectedAt:new Date().toISOString(), legalHold:!!b.legalHold });
     return res.json({ ok:true, source:"demo", evidenceId:eid });
@@ -984,7 +1022,7 @@ app.post("/api/incidents/:id/evidence", wrap(async (req, res) => {
       (IncidentId, EvidenceType, FileName, StoragePath, Sha256Hash, SizeBytes, CollectedByUserId, IsLegalHold)
     OUTPUT INSERTED.EvidenceId AS id
     VALUES (@id, @type, @fileName, @storagePath, @sha, @sizeBytes, @actor, @hold)`,
-    { id, type:b.type, fileName:b.fileName.trim(), storagePath, sha, sizeBytes,
+    { id, type:b.type, fileName:clipTrim(b.fileName, 500), storagePath, sha, sizeBytes,
       actor:actorUserId, hold:b.legalHold ? 1 : 0 });
   res.json({ ok:true, source:dbType(), evidenceId:rows[0].id });
 }));
@@ -1007,8 +1045,8 @@ app.post("/api/evidence/:id/legal-hold", wrap(async (req, res) => {
 }));
 app.post("/api/evidence/:id/custody", wrap(async (req, res) => {
   const id = validId(req, res); if (id === null) return;
-  const toUserId = parseInt((req.body || {}).toUserId, 10);
-  const purpose = String((req.body || {}).purpose || "").trim();
+  const toUserId = bodyId((req.body || {}).toUserId);
+  const purpose = clipTrim((req.body || {}).purpose, 500);
   if (!toUserId || !purpose) return res.status(400).json({ error: "toUserId and purpose required" });
   if (toUserId === actorUserId) return res.status(400).json({ error: "custody transfer must be to a different user (CK_Custody_DifferentUsers)" });
   if (!isReady()) {
@@ -1025,7 +1063,7 @@ app.post("/api/evidence/:id/custody", wrap(async (req, res) => {
 }));
 app.post("/api/incidents/:id/timeline", wrap(async (req, res) => {
   const id = validId(req, res); if (id === null) return;
-  const details = String((req.body || {}).details || "").trim();
+  const details = clipTrim((req.body || {}).details, 2000);
   const action = ["note","investigation","containment","eradication","recovery","escalation"].includes((req.body || {}).action)
     ? req.body.action : "note";
   if (!details) return res.status(400).json({ error: "details required" });
@@ -1041,7 +1079,7 @@ app.post("/api/incidents/:id/timeline", wrap(async (req, res) => {
 }));
 app.post("/api/incidents/:id/assets", wrap(async (req, res) => {
   const id = validId(req, res); if (id === null) return;
-  const assetId = parseInt((req.body || {}).assetId, 10);
+  const assetId = bodyId((req.body || {}).assetId);
   const impact = ["affected","compromised","contained","cleared"].includes((req.body || {}).impact) ? req.body.impact : "affected";
   if (!assetId) return res.status(400).json({ error: "assetId required" });
   if (!isReady()) {
@@ -1051,7 +1089,7 @@ app.post("/api/incidents/:id/assets", wrap(async (req, res) => {
       demo.incidentAssets.push({ incidentId:id, assetId, hostname:a.hostname, impact });
     return res.json({ ok:true, source:"demo" });
   }
-  await query(`MERGE siem.IncidentAssets AS t USING (SELECT @id AS IncidentId, @assetId AS AssetId) AS s
+  await query(`MERGE siem.IncidentAssets WITH (HOLDLOCK) AS t USING (SELECT @id AS IncidentId, @assetId AS AssetId) AS s
       ON t.IncidentId=s.IncidentId AND t.AssetId=s.AssetId
     WHEN MATCHED THEN UPDATE SET Impact=@impact
     WHEN NOT MATCHED THEN INSERT (IncidentId, AssetId, Impact) VALUES (@id, @assetId, @impact);`,
@@ -1060,22 +1098,22 @@ app.post("/api/incidents/:id/assets", wrap(async (req, res) => {
 }));
 app.post("/api/incidents/:id/iocs", wrap(async (req, res) => {
   const id = validId(req, res); if (id === null) return;
-  const iocId = parseInt((req.body || {}).iocId, 10);
+  const iocId = bodyId((req.body || {}).iocId);
   if (!iocId) return res.status(400).json({ error: "iocId required" });
   if (!isReady()) {
     if (!demo.incidentIocs.some(x => x.incidentId===id && x.iocId===iocId))
       demo.incidentIocs.push({ incidentId:id, iocId });
     return res.json({ ok:true, source:"demo" });
   }
-  await query(`IF NOT EXISTS (SELECT 1 FROM siem.IncidentIocs WHERE IncidentId=@id AND IocId=@iocId)
+  await query(`IF NOT EXISTS (SELECT 1 FROM siem.IncidentIocs WITH (UPDLOCK, HOLDLOCK) WHERE IncidentId=@id AND IocId=@iocId)
     INSERT siem.IncidentIocs (IncidentId, IocId) VALUES (@id, @iocId);`, { id, iocId });
   res.json({ ok:true, source:dbType() });
 }));
 app.post("/api/suppressions", wrap(async (req, res) => {
   const b = req.body || {};
-  const ruleId = parseInt(b.ruleId, 10) || null;
-  const assetId = parseInt(b.assetId, 10) || null;
-  const reason = String(b.reason || "").trim();
+  const ruleId = bodyId(b.ruleId);
+  const assetId = bodyId(b.assetId);
+  const reason = clipTrim(b.reason, 500);
   const hours = Math.min(24*90, Math.max(1, parseInt(b.hours, 10) || 24));
   if ((!ruleId && !assetId) || !reason)
     return res.status(400).json({ error: "ruleId or assetId, and reason, required (CK_Suppressions_Scope)" });
@@ -1111,8 +1149,8 @@ app.delete("/api/suppressions/:id", wrap(async (req, res) => {
 }));
 app.post("/api/rules/:id/versions", wrap(async (req, res) => {
   const id = validId(req, res); if (id === null) return;
-  const queryLogic = String((req.body || {}).queryLogic || "").trim();
-  const changeReason = String((req.body || {}).changeReason || "").trim();
+  const queryLogic = clipTrim((req.body || {}).queryLogic, 4000);
+  const changeReason = clipTrim((req.body || {}).changeReason, 500);
   if (!queryLogic || !changeReason) return res.status(400).json({ error: "queryLogic and changeReason required" });
   if (!isReady()) {
     const r = demo.rules.find(x => x.id === id);
@@ -1122,11 +1160,20 @@ app.post("/api/rules/:id/versions", wrap(async (req, res) => {
     return res.json({ ok:true, source:"demo", version:r.version });
   }
   const rows = await query(`
-    DECLARE @next int = (SELECT ISNULL(MAX(RuleVersion),0)+1 FROM siem.DetectionRuleVersions WHERE RuleId=@id);
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    IF NOT EXISTS (SELECT 1 FROM siem.DetectionRules WITH (UPDLOCK, HOLDLOCK)
+                   WHERE RuleId=@id AND DeletedAtUtc IS NULL)
+    BEGIN ROLLBACK TRANSACTION; SELECT CAST(NULL AS int) AS version; RETURN; END;
+    DECLARE @next int = (SELECT ISNULL(MAX(RuleVersion),0)+1
+                         FROM siem.DetectionRuleVersions WITH (UPDLOCK, HOLDLOCK) WHERE RuleId=@id);
     INSERT siem.DetectionRuleVersions (RuleId, RuleVersion, QueryLogic, ChangeReason, CreatedByUserId)
     VALUES (@id, @next, @queryLogic, @changeReason, @actor);
     UPDATE siem.DetectionRules SET CurrentVersion=@next WHERE RuleId=@id AND DeletedAtUtc IS NULL;
+    COMMIT TRANSACTION;
     SELECT @next AS version;`, { id, queryLogic, changeReason, actor:actorUserId });
+  if (!rows.length || rows[0].version === null)
+    return res.status(404).json({ error: "rule not found" });
   res.json({ ok:true, source:dbType(), version:rows[0].version });
 }));
 app.post("/api/iocs/:id/toggle", wrap(async (req, res) => {
@@ -1144,7 +1191,7 @@ app.post("/api/iocs/:id/toggle", wrap(async (req, res) => {
 }));
 app.post("/api/iocs/:id/sightings", wrap(async (req, res) => {
   const id = validId(req, res); if (id === null) return;
-  const assetId = parseInt((req.body || {}).assetId, 10) || null;
+  const assetId = bodyId((req.body || {}).assetId);
   if (!isReady()) {
     const ioc = demo.iocs.find(x => x.id === id);
     if (!ioc) return res.status(404).json({ error: "ioc not found" });
@@ -1177,22 +1224,22 @@ app.post("/api/log-sources/:id/status", wrap(async (req, res) => {
 }));
 app.post("/api/events", wrap(async (req, res) => {
   const b = req.body || {};
-  const logSourceId = parseInt(b.logSourceId, 10);
-  const eventType = String(b.eventType || "").trim();
-  const message = String(b.message || "").trim();
+  const logSourceId = bodyId(b.logSourceId);
+  const eventType = clipTrim(b.eventType, 80);
+  const message = clipTrim(b.message, 4000);
   if (!logSourceId || !eventType || !message)
     return res.status(400).json({ error: "logSourceId, eventType and message required" });
   const severityId = Math.min(5, Math.max(1, parseInt(b.severityId, 10) || 3));
   const externalId = String(b.externalEventId || `console-manual-${Date.now()}`).slice(0, 200);
   if (!isReady()) {
     const src = demo.logSources.find(x => x.id === logSourceId);
-    const asset = demo.assets.find(a => a.id === parseInt(b.assetId, 10));
+    const asset = demo.assets.find(a => a.id === bodyId(b.assetId));
     const id = Math.max(0, ...demo.events.map(e => e.id)) + 1;
     demo.events.unshift({ id, source: src ? src.type : "manual", event_type:eventType,
       outcome:["success","failure","unknown"].includes(b.outcome) ? b.outcome : "unknown",
       severity:["info","low","medium","high","critical"][severityId-1],
-      asset: asset ? asset.hostname : null, username:b.username || null,
-      source_ip:b.sourceIp || null, message });
+      asset: asset ? asset.hostname : null, username:clip(b.username, 150) || null,
+      source_ip:clip(b.sourceIp, 45) || null, message });
     return res.json({ ok:true, source:"demo", eventId:id, wasInserted:true });
   }
   const rows = await query(`
@@ -1205,8 +1252,8 @@ app.post("/api/events", wrap(async (req, res) => {
       @EventId=@eventId OUTPUT, @WasInserted=@wasInserted OUTPUT;
     SELECT @eventId AS eventId, @wasInserted AS wasInserted;`,
     { logSourceId, externalId, eventTime:new Date(), eventType, severityId, message,
-      assetId:parseInt(b.assetId,10) || null, sourceIp:b.sourceIp || null,
-      destinationIp:b.destinationIp || null, username:b.username || null,
+      assetId:bodyId(b.assetId), sourceIp:clip(b.sourceIp, 45) || null,
+      destinationIp:clip(b.destinationIp, 45) || null, username:clip(b.username, 150) || null,
       outcome:["success","failure","unknown"].includes(b.outcome) ? b.outcome : "unknown" });
   res.json({ ok:true, source:dbType(), eventId:rows[0].eventId, wasInserted:!!rows[0].wasInserted });
 }));
@@ -1219,12 +1266,14 @@ app.put("/api/policies/sla/:priority", wrap(async (req, res) => {
     return res.status(400).json({ error: "valid priority and ordered positive minutes required (CK_SlaPolicies_Order)" });
   if (!isReady()) {
     const row = demo.sla.find(x => x.priority === priority);
+    if (!row) return res.status(404).json({ error: "SLA policy not found" });
     Object.assign(row, { responseMinutes:vals[0], containmentMinutes:vals[1], resolutionMinutes:vals[2] });
     return res.json({ ok:true, source:"demo", note:"demo edit only — DB policy edits are admin work" });
   }
-  await query(`UPDATE siem.SlaPolicies SET ResponseMinutes=@r, ContainmentMinutes=@c,
-      ResolutionMinutes=@res WHERE PriorityCode=@p`,
+  const rows = await query(`UPDATE siem.SlaPolicies SET ResponseMinutes=@r, ContainmentMinutes=@c,
+      ResolutionMinutes=@res OUTPUT INSERTED.PriorityCode AS priority WHERE PriorityCode=@p`,
     { r:vals[0], c:vals[1], res:vals[2], p:priority.toLowerCase() });
+  if (!rows.length) return res.status(404).json({ error: "SLA policy not found" });
   res.json({ ok:true, source:dbType() });
 }));
 app.put("/api/policies/retention/:dataClass", wrap(async (req, res) => {
@@ -1296,7 +1345,7 @@ app.post("/api/simulate", wrap(async (req, res) => {
            (SELECT TOP 1 AssetId FROM siem.Assets WHERE Hostname=@asset AND DeletedAtUtc IS NULL) AS assetId,
            (SELECT TOP 1 LogSourceId FROM siem.LogSources WHERE SourceType=@sourceType ORDER BY LogSourceId) AS logSourceId`,
     { rule: s.rule, asset: s.asset, sourceType: s.sourceType });
-  if (!ids || !ids.assetId || !ids.logSourceId)
+  if (!ids || !ids.ruleId || !ids.ruleVersion || !ids.assetId || !ids.logSourceId)
     return res.status(409).json({ error: "seed data not found — run database/sql-server/02-seed.sql against SIEM_DB first" });
   const [sup] = await query(`SELECT TOP 1 SuppressionId AS id, Reason AS [reason],
       ExpiresAtUtc AS expiresAt FROM siem.AlertSuppressions
@@ -1314,8 +1363,12 @@ app.post("/api/simulate", wrap(async (req, res) => {
     EXEC siem.usp_CreateAlert @RuleId=@ruleId, @RuleVersion=@ruleVersion, @AssetId=@assetId,
       @Title=@title, @SeverityId=@severityId, @RiskScore=@risk, @Fingerprint=@fingerprint,
       @AlertId=@alertId OUTPUT, @WasNew=@wasNew OUTPUT;
-    IF @suppressed = 0
-    INSERT siem.AlertEvents (AlertId, EventTimeUtc, EventId) VALUES (@alertId, @eventTime, @eventId);
+    DECLARE @storedEventTime datetime2(3) =
+      (SELECT TOP 1 EventTimeUtc FROM siem.SecurityEvents WHERE EventId=@eventId ORDER BY EventTimeUtc DESC);
+    IF @suppressed = 0 AND @storedEventTime IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM siem.AlertEvents WITH (UPDLOCK, HOLDLOCK)
+                       WHERE AlertId=@alertId AND EventId=@eventId AND EventTimeUtc=@storedEventTime)
+    INSERT siem.AlertEvents (AlertId, EventTimeUtc, EventId) VALUES (@alertId, @storedEventTime, @eventId);
     SELECT @eventId AS eventId, @alertId AS alertId, @wasNew AS wasNew;`,
     { logSourceId: ids.logSourceId, externalId: `console-${key || "malware"}-${now.getTime()}`,
       eventTime: now, eventType: s.eventType, severityId: s.severityId, message: s.message,
@@ -1337,7 +1390,7 @@ app.get("*", (req, res) => res.sendFile(path.join(__dirname, "..", "frontend", "
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   console.error(err.message);
-  if ([50011, 50012, 50020, 50021, 50022, 50023].includes(err.number))
+  if ([50011, 50012, 50013, 50014, 50015, 50016, 50017, 50020, 50021, 50022, 50023].includes(err.number))
     return res.status(409).json({ error: err.message });
   if (err.number === 229 || err.number === 230)
     return res.status(403).json({ error: "database permission denied — run the SIEM_DB grant in local/README-LOCAL.md" });
@@ -1347,6 +1400,9 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
+// Local-only by default: never expose the console (no auth) on the LAN
+// unless the operator explicitly sets HOST=0.0.0.0.
+const HOST = process.env.HOST || "127.0.0.1";
 initDb().finally(() =>
-  app.listen(PORT, "0.0.0.0", () => console.log(`SIEM API running on port ${PORT}`))
+  app.listen(PORT, HOST, () => console.log(`SIEM API running on http://${HOST}:${PORT}`))
 );
