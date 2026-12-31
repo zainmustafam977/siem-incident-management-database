@@ -32,7 +32,7 @@
     box-shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.22);
     transition:transform .18s, background .18s; }
   .kpi:hover { transform:translateY(-2px); background:#182232; }
-  .kpi .n { font-family:'JetBrains Mono',monospace; font-size:32px; font-weight:700; color:var(--a,#22d3ee); }
+  .kpi .n { font-family:'JetBrains Mono',monospace; font-size:32px; font-weight:700; color:#f2f6fc; }
   .kpi .l { font-size:10.5px; letter-spacing:.18em; text-transform:uppercase; color:#8fa6c6; margin-top:2px; }
   .cyan{--a:#5b8cc9}.red{--a:#d95555}.violet{--a:#8b93b8}.amber{--a:#d9a441}.green{--a:#4aaf78}.pink{--a:#c46a8a}
   /* Actions: pill buttons, each scenario its own gradient */
@@ -80,6 +80,8 @@
   #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
   footer { color:#5f7fa3; font-size:12px; margin-top:26px; text-align:center;
     font-family:'JetBrains Mono',monospace; letter-spacing:.04em; }
+  button:focus-visible, select:focus-visible { outline:2px solid #7ea6d8; outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
   @media (max-width:560px){ .cols{grid-template-columns:1fr} }
 </style>
 </head>
@@ -93,7 +95,7 @@
   <div class="badge" id="dbBadge">connecting…</div>
 </header>
 
-<div class="grid" id="kpis"></div>
+<div class="grid" id="kpis"><div class="muted">Loading console…</div></div>
 
 <div class="actions"><span class="lbl">Ingestion simulator</span>
   <button onclick="simulate('malware')">▶ Simulate EDR malware</button>
@@ -144,7 +146,7 @@ async function loadAll() {
     $("alerts").innerHTML = alerts.map(a => `
       <div class="row"><div><b>${esc(a.title)}</b><div class="muted">${esc(a.rule_name)} · ${esc(a.mitre)} · ×${esc(a.occurrences)}</div></div>
       <div style="text-align:right"><span class="sev ${sevClass(a.severity)}">${esc(a.severity)} ${esc(a.risk_score)}</span><br>
-      <select onchange="alertStatus(${a.id}, this.value)">
+      <select aria-label="Alert status" onchange="alertStatus(${a.id}, this.value)">
         ${["new","acknowledged","investigating","closed"].map(s =>
           `<option ${s === a.status ? "selected" : ""}>${s}</option>`).join("")}
       </select></div></div>`).join("") || "<div class='muted'>No alerts</div>";
@@ -152,7 +154,7 @@ async function loadAll() {
       <div class="row"><div><b>${esc(i.number)}</b> — ${esc(i.title)}
       <div class="muted">${esc(i.asset)} · ${esc(i.assignee || "unassigned")}</div></div>
       <div style="text-align:right"><span class="sev ${sevClass(i.severity)}">${esc(i.priority)}</span><br>
-      <select onchange="incidentTransition(${i.id}, this.value)">
+      <select aria-label="Incident status" onchange="incidentTransition(${i.id}, this.value)">
         ${["new","triaged","investigating","contained","eradicated","recovered","closed"].map(s =>
           `<option ${s === i.status ? "selected" : ""}>${s}</option>`).join("")}
       </select></div></div>`).join("") || "<div class='muted'>No incidents</div>";
