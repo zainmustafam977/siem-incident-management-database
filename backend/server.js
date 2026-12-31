@@ -536,11 +536,11 @@ app.post("/api/alerts/:id/status", wrap(async (req, res) => {
   }
   // CK_Alerts_ClosedConsistency: closed_* requires ClosedAtUtc, open requires NULL.
   const rows = await query(
-    `UPDATE siem.Alerts SET Status=@s,
+    `DECLARE @out TABLE(v nvarchar(400)); UPDATE siem.Alerts SET Status=@s,
        ClosureReason = CASE WHEN @s LIKE 'closed%' THEN @reason ELSE NULL END,
        ClosedAtUtc = CASE WHEN @s LIKE 'closed%' THEN SYSUTCDATETIME() ELSE NULL END,
        ClosedByUserId = CASE WHEN @s LIKE 'closed%' THEN @actor ELSE NULL END
-     OUTPUT INSERTED.AlertId AS id WHERE AlertId=@id`,
+     OUTPUT INSERTED.AlertId INTO @out WHERE AlertId=@id; SELECT v AS id FROM @out`,
     { s: status, id, actor: actorUserId, reason: clipTrim((req.body || {}).closureReason, 1000) || null });
   if (!rows.length) return res.status(404).json({ error: "alert not found" });
   res.json({ ok: true, source: dbType() });
@@ -557,7 +557,7 @@ app.post("/api/alerts/:id/assign", wrap(async (req, res) => {
     return res.json({ ok: true, source: "demo" });
   }
   const rows = await query(
-    "UPDATE siem.Alerts SET AssignedToUserId=@u OUTPUT INSERTED.AlertId AS id WHERE AlertId=@id",
+    "DECLARE @out TABLE(v nvarchar(400)); UPDATE siem.Alerts SET AssignedToUserId=@u OUTPUT INSERTED.AlertId INTO @out WHERE AlertId=@id; SELECT v AS id FROM @out",
     { u: userId, id });
   if (!rows.length) return res.status(404).json({ error: "alert not found" });
   res.json({ ok: true, source: dbType() });
@@ -588,9 +588,9 @@ app.post("/api/incidents/:id/transition", wrap(async (req, res) => {
     // still validates the transition). Run 06-upgrade-2026-12-31.sql to fix the proc.
     if (err.number !== 547) throw err;
     const rows = await query(
-      `UPDATE siem.Incidents SET Status=@s, RootCause=ISNULL(@rc, RootCause),
+      `DECLARE @out TABLE(v nvarchar(400)); UPDATE siem.Incidents SET Status=@s, RootCause=ISNULL(@rc, RootCause),
          ClosedAtUtc = CASE WHEN @s='closed' THEN SYSUTCDATETIME() ELSE NULL END
-       OUTPUT INSERTED.IncidentId AS id WHERE IncidentId=@id`,
+       OUTPUT INSERTED.IncidentId INTO @out WHERE IncidentId=@id; SELECT v AS id FROM @out`,
       { id, s: status, rc: rootCause });
     if (!rows.length) return res.status(404).json({ error: "incident not found" });
     return res.json({ ok: true, source: dbType() });
@@ -675,8 +675,8 @@ app.post("/api/rules/:id/toggle", wrap(async (req, res) => {
     return res.json({ ok: true, source: "demo", enabled: r.enabled });
   }
   const rows = await query(
-    `UPDATE siem.DetectionRules SET IsEnabled = 1 - IsEnabled
-     OUTPUT INSERTED.IsEnabled AS enabled WHERE RuleId=@id AND DeletedAtUtc IS NULL`, { id });
+    `DECLARE @out TABLE(v nvarchar(400)); UPDATE siem.DetectionRules SET IsEnabled = 1 - IsEnabled
+     OUTPUT INSERTED.IsEnabled INTO @out WHERE RuleId=@id AND DeletedAtUtc IS NULL; SELECT v AS enabled FROM @out`, { id });
   if (!rows.length) return res.status(404).json({ error: "rule not found" });
   res.json({ ok: true, source: dbType(), enabled: !!rows[0].enabled });
 }));
@@ -693,8 +693,8 @@ app.post("/api/iocs", wrap(async (req, res) => {
     return res.json({ ok: true, source: "demo", iocId: id });
   }
   const rows = await query(
-    `INSERT siem.Iocs (IocType, IocValue, ThreatType, Confidence, Source)
-     OUTPUT INSERTED.IocId AS id VALUES (@type, @value, @threat, @confidence, @source)`,
+    `DECLARE @out TABLE(v nvarchar(400)); INSERT siem.Iocs (IocType, IocValue, ThreatType, Confidence, Source)
+     OUTPUT INSERTED.IocId INTO @out VALUES (@type, @value, @threat, @confidence, @source); SELECT v AS id FROM @out`,
     { type: b.type, value: clipTrim(b.value, 800), threat: clip(b.threat, 150) || null, confidence, source: clip(b.source, 200) || "Local console" });
   res.json({ ok: true, source: dbType(), iocId: rows[0].id });
 }));
@@ -950,10 +950,10 @@ app.post("/api/incidents", wrap(async (req, res) => {
       details:"Incident created: " + title, actor:"Ayesha Khan", createdAt:new Date().toISOString() });
     return res.json({ ok:true, source:"demo", incidentId:id });
   }
-  const rows = await query(`INSERT siem.Incidents (Title, Description, Category, PriorityCode,
+  const rows = await query(`DECLARE @out TABLE(id bigint, number nvarchar(50)); INSERT siem.Incidents (Title, Description, Category, PriorityCode,
       SeverityId, AssignedToUserId, ReportedByUserId)
-    OUTPUT INSERTED.IncidentId AS id, INSERTED.IncidentNumber AS number
-    VALUES (@title, @description, @category, @priority, @severityId, @assigned, @actor)`,
+    OUTPUT INSERTED.IncidentId, INSERTED.IncidentNumber INTO @out
+    VALUES (@title, @description, @category, @priority, @severityId, @assigned, @actor); SELECT id, number FROM @out`,
     { title, description: clip(b.description, 4000) || null, category, priority, severityId, assigned, actor: actorUserId });
   res.json({ ok:true, source:dbType(), incidentId:rows[0].id, number:rows[0].number });
 }));
@@ -971,12 +971,12 @@ app.post("/api/incidents/:id/actions", wrap(async (req, res) => {
       result:clip(b.result, 2000) || null, rollbackPlan:clip(b.rollbackPlan, 1000) || null });
     return res.json({ ok:true, source:"demo", actionId:aid });
   }
-  const rows = await query(`INSERT siem.ResponseActions
+  const rows = await query(`DECLARE @out TABLE(v nvarchar(400)); INSERT siem.ResponseActions
       (IncidentId, ActionType, Target, Status, PerformedByUserId, PerformedAtUtc, Result, RollbackPlan)
-    OUTPUT INSERTED.ActionId AS id
+    OUTPUT INSERTED.ActionId INTO @out
     VALUES (@id, @type, @target, @status,
       CASE WHEN @status='completed' THEN @actor ELSE NULL END,
-      CASE WHEN @status='completed' THEN SYSUTCDATETIME() ELSE NULL END, @result, @rollback)`,
+      CASE WHEN @status='completed' THEN SYSUTCDATETIME() ELSE NULL END, @result, @rollback); SELECT v AS id FROM @out`,
     { id, type:b.type, target:clipTrim(b.target, 500), status, actor:actorUserId,
       result:b.result || null, rollback:b.rollbackPlan || null });
   res.json({ ok:true, source:dbType(), actionId:rows[0].id });
@@ -993,11 +993,11 @@ app.post("/api/response-actions/:id/status", wrap(async (req, res) => {
     if ((req.body || {}).result) a.result = clip(req.body.result, 2000);
     return res.json({ ok:true, source:"demo" });
   }
-  const rows = await query(`UPDATE siem.ResponseActions SET Status=@status,
+  const rows = await query(`DECLARE @out TABLE(v nvarchar(400)); UPDATE siem.ResponseActions SET Status=@status,
       Result=ISNULL(@result, Result),
       PerformedByUserId=CASE WHEN @status='completed' THEN ISNULL(PerformedByUserId,@actor) ELSE PerformedByUserId END,
       PerformedAtUtc=CASE WHEN @status='completed' THEN ISNULL(PerformedAtUtc,SYSUTCDATETIME()) ELSE PerformedAtUtc END
-    OUTPUT INSERTED.ActionId AS id WHERE ActionId=@id`,
+    OUTPUT INSERTED.ActionId INTO @out WHERE ActionId=@id; SELECT v AS id FROM @out`,
     { id, status, result:clip((req.body || {}).result, 2000) || null, actor:actorUserId });
   if (!rows.length) return res.status(404).json({ error: "action not found" });
   res.json({ ok:true, source:dbType() });
@@ -1018,10 +1018,10 @@ app.post("/api/incidents/:id/evidence", wrap(async (req, res) => {
       collectedAt:new Date().toISOString(), legalHold:!!b.legalHold });
     return res.json({ ok:true, source:"demo", evidenceId:eid });
   }
-  const rows = await query(`INSERT siem.Evidence
+  const rows = await query(`DECLARE @out TABLE(v nvarchar(400)); INSERT siem.Evidence
       (IncidentId, EvidenceType, FileName, StoragePath, Sha256Hash, SizeBytes, CollectedByUserId, IsLegalHold)
-    OUTPUT INSERTED.EvidenceId AS id
-    VALUES (@id, @type, @fileName, @storagePath, @sha, @sizeBytes, @actor, @hold)`,
+    OUTPUT INSERTED.EvidenceId INTO @out
+    VALUES (@id, @type, @fileName, @storagePath, @sha, @sizeBytes, @actor, @hold); SELECT v AS id FROM @out`,
     { id, type:b.type, fileName:clipTrim(b.fileName, 500), storagePath, sha, sizeBytes,
       actor:actorUserId, hold:b.legalHold ? 1 : 0 });
   res.json({ ok:true, source:dbType(), evidenceId:rows[0].id });
@@ -1036,9 +1036,9 @@ app.post("/api/evidence/:id/legal-hold", wrap(async (req, res) => {
     return res.json({ ok:true, source:"demo", legalHold:e.legalHold });
   }
   // Trigger allows IsLegalHold change only; every other column immutable.
-  const rows = await query(`UPDATE siem.Evidence
+  const rows = await query(`DECLARE @out TABLE(v nvarchar(400)); UPDATE siem.Evidence
       SET IsLegalHold = CASE WHEN @hold IS NULL THEN 1-IsLegalHold ELSE CAST(@hold AS bit) END
-    OUTPUT INSERTED.IsLegalHold AS legalHold WHERE EvidenceId=@id`,
+    OUTPUT INSERTED.IsLegalHold INTO @out WHERE EvidenceId=@id; SELECT v AS legalHold FROM @out`,
     { id, hold: hold === undefined ? null : (hold ? 1 : 0) });
   if (!rows.length) return res.status(404).json({ error: "evidence not found" });
   res.json({ ok:true, source:dbType(), legalHold:!!rows[0].legalHold });
@@ -1072,8 +1072,8 @@ app.post("/api/incidents/:id/timeline", wrap(async (req, res) => {
       details, actor:"Ayesha Khan", createdAt:new Date().toISOString() });
     return res.json({ ok:true, source:"demo" });
   }
-  const rows = await query(`INSERT siem.IncidentTimeline (IncidentId, ActorUserId, ActionType, Details)
-    OUTPUT INSERTED.TimelineId AS id VALUES (@id, @actor, @action, @details)`,
+  const rows = await query(`DECLARE @out TABLE(v nvarchar(400)); INSERT siem.IncidentTimeline (IncidentId, ActorUserId, ActionType, Details)
+    OUTPUT INSERTED.TimelineId INTO @out VALUES (@id, @actor, @action, @details); SELECT v AS id FROM @out`,
     { id, actor:actorUserId, action, details });
   res.json({ ok:true, source:dbType(), timelineId:rows[0].id });
 }));
@@ -1184,8 +1184,8 @@ app.post("/api/iocs/:id/toggle", wrap(async (req, res) => {
     i.active = !i.active;
     return res.json({ ok:true, source:"demo", active:i.active });
   }
-  const rows = await query(`UPDATE siem.Iocs SET IsActive=1-IsActive
-    OUTPUT INSERTED.IsActive AS active WHERE IocId=@id`, { id });
+  const rows = await query(`DECLARE @out TABLE(v nvarchar(400)); UPDATE siem.Iocs SET IsActive=1-IsActive
+    OUTPUT INSERTED.IsActive INTO @out WHERE IocId=@id; SELECT v AS active FROM @out`, { id });
   if (!rows.length) return res.status(404).json({ error: "ioc not found" });
   res.json({ ok:true, source:dbType(), active:!!rows[0].active });
 }));
@@ -1201,9 +1201,9 @@ app.post("/api/iocs/:id/sightings", wrap(async (req, res) => {
       asset: asset ? asset.hostname : null, seenAt:new Date().toISOString() });
     return res.json({ ok:true, source:"demo" });
   }
-  const rows = await query(`INSERT siem.IocSightings (IocId, AssetId)
-    OUTPUT INSERTED.SightingId AS id VALUES (@id, @assetId);
-    UPDATE siem.Iocs SET LastSeenAtUtc=SYSUTCDATETIME() WHERE IocId=@id;`, { id, assetId });
+  const rows = await query(`DECLARE @out TABLE(v nvarchar(400)); INSERT siem.IocSightings (IocId, AssetId)
+    OUTPUT INSERTED.SightingId INTO @out VALUES (@id, @assetId);
+    UPDATE siem.Iocs SET LastSeenAtUtc=SYSUTCDATETIME() WHERE IocId=@id; SELECT v AS id FROM @out;`, { id, assetId });
   res.json({ ok:true, source:dbType(), sightingId:rows[0].id });
 }));
 app.post("/api/log-sources/:id/status", wrap(async (req, res) => {
@@ -1217,8 +1217,8 @@ app.post("/api/log-sources/:id/status", wrap(async (req, res) => {
     src.status = status;
     return res.json({ ok:true, source:"demo" });
   }
-  const rows = await query(`UPDATE siem.LogSources SET Status=@status
-    OUTPUT INSERTED.LogSourceId AS id WHERE LogSourceId=@id`, { id, status });
+  const rows = await query(`DECLARE @out TABLE(v nvarchar(400)); UPDATE siem.LogSources SET Status=@status
+    OUTPUT INSERTED.LogSourceId INTO @out WHERE LogSourceId=@id; SELECT v AS id FROM @out`, { id, status });
   if (!rows.length) return res.status(404).json({ error: "log source not found" });
   res.json({ ok:true, source:dbType() });
 }));
