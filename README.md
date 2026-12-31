@@ -14,7 +14,7 @@ custody, and a tamper-evident, hash-chained audit log.
 |---|---|
 | Group Member 1 | Muhammad Zain — F2023266257 |
 | Group Member 2 | Ghulam Abbas — F2023266690 |
-| Supervisor | Shahzaib Mushtaq Shah |
+| Supervisor | Sir Shahzaib Mushtaq Shah |
 | Institution | University of Management and Technology, Lahore — BCS, 7th semester |
 
 ## Schema at a glance
