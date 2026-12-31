@@ -114,7 +114,7 @@ table(["Field", "Detail"], [
     ["Group Member 2", "Ghulam Abbas — F2023266690"],
     ["Programme", "Bachelor of Computer Science (7th Semester)"],
     ["Department / University", "University of Management and Technology, Lahore"],
-    ["Supervisor", "Shahzaib Mushtaq Shah"],
+    ["Supervisor", "Sir Shahzaib Mushtaq Shah"],
     ["Platform", "Microsoft SQL Server (T-SQL), 2019+ / recommended 2022+"],
     ["Date", "30 December 2026"],
 ])

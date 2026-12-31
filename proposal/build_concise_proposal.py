@@ -75,7 +75,7 @@ para("A professional-grade Microsoft SQL Server database for security log collec
 table(["Field", "Detail"], [
     ["Group Member 1", "Muhammad Zain — F2023266257"],
     ["Group Member 2", "Ghulam Abbas — F2023266690"],
-    ["Supervisor", "Shahzaib Mushtaq Shah"],
+    ["Supervisor", "Sir Shahzaib Mushtaq Shah"],
     ["Platform", "Microsoft SQL Server 2019+ (2022+ recommended) · T-SQL"],
     ["Date", "30 December 2026"],
 ], widths=[1.9, 5.3], font=10)
