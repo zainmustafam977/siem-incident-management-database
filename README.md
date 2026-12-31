@@ -68,6 +68,10 @@ enforce those references instead. See [docs/SCHEMA-ANALYSIS.md](docs/SCHEMA-ANAL
 
 ## Quick start
 
+> **Full step-by-step instructions for every setup path (Docker, Windows
+> SSMS, demo-only), configuration reference and troubleshooting:**
+> **[COMPLETE-SETUP-GUIDE.md](COMPLETE-SETUP-GUIDE.md)**
+
 **Fastest: complete local setup (one command).** With Docker Desktop running:
 
 ```bash
@@ -122,6 +126,7 @@ database is available, and the console reads the seeded `SIEM_DB` schema.
 
 ## Documentation
 
+- [Complete setup guide](COMPLETE-SETUP-GUIDE.md) — all setup paths, prerequisites, configuration, verification and troubleshooting
 - [Getting started](docs/GETTING-STARTED.md)
 - [Deployment guide](docs/DEPLOYMENT.md) — complete local setup, no cloud deployment
 - [Complete local setup](local/README-LOCAL.md) — SQL Server + app on your own machine, one command
