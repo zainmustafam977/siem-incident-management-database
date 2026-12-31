@@ -151,6 +151,22 @@
   button:focus-visible, select:focus-visible, input:focus-visible {
     outline:2px solid #7ea6d8; outline-offset:2px; }
   @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0 12px; }
+  .toolbar input[type=text] { margin-top:0; flex:1; min-width:160px; }
+  .toolbar select { margin-top:0; }
+  .stack-form { display:grid; gap:8px; margin-top:16px; border-top:1px solid var(--border); padding-top:14px; }
+  .stack-form input, .stack-form select { margin-top:0; }
+  input[type=number] { background:#0b1c33; color:#e6f0ff; border:1px solid rgba(255,255,255,.2);
+    border-radius:8px; padding:7px 9px; font-size:16px; }
+  .detail { margin-top:16px; border-top:1px solid var(--border); padding-top:14px; }
+  .detail h3 { font-family:Fraunces,serif; font-style:italic; font-size:18px; margin:12px 0 6px; }
+  .matrix-wrap { overflow-x:auto; }
+  table.matrix { border-collapse:collapse; font-size:11px; font-family:'JetBrains Mono',monospace; }
+  table.matrix th, table.matrix td { border:1px solid var(--border); padding:6px 8px; text-align:center; white-space:nowrap; }
+  table.matrix th { color:var(--muted); font-weight:600; }
+  table.matrix td.yes { color:#6fce9c; background:rgba(74,175,120,.08); }
+  table.matrix td.no { color:#55677f; }
+  button.btn:disabled { opacity:.45; cursor:not-allowed; }
   @media (max-width:560px){ .cols{grid-template-columns:1fr} .bar-row{grid-template-columns:76px 1fr 28px} }
 </style>
 </head>
@@ -266,7 +282,7 @@ const userOptions = (selected) => usersCache.map(u =>
 
 /* ---------------------------------------------------------------- views */
 function alertRow(a, withActions=true) {
-  return `<div class="row"><div class="grow"><b>${esc(a.title)}</b>
+  return `<div class="row"><div class="grow">${withActions ? `<label class="muted"><input type="checkbox" class="alert-pick" value="${a.id}" aria-label="Select alert ${a.id}"> select</label> ` : ""}<b>${esc(a.title)}</b>
     <div class="muted">${esc(a.rule_name || "—")} · ${esc(a.mitre || "—")} · ${esc(a.asset || "—")} · ×${esc(a.occurrences)} · ${esc(a.assignee || "unassigned")}</div>
     ${withActions ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
       <select aria-label="Alert status" onchange="alertStatus(${a.id}, this.value)">
@@ -277,6 +293,8 @@ function alertRow(a, withActions=true) {
         <option value="">Assign…</option>${userOptions(a.assignedToUserId)}
       </select>
       <button class="btn small secondary" onclick="escalate(${a.id}, '${esc(a.title).replaceAll("'","")}')">Escalate to incident</button>
+      <button class="btn small ghost" onclick="alertStatus(${a.id},'triaged')">Acknowledge</button>
+      <button class="btn small ghost" onclick="alertDetail(${a.id})">Detail</button>
     </div>` : ""}
     </div><div class="right">${sevChip(a.severity, " " + a.risk_score)}<br><span style="display:inline-block;margin-top:5px">${statusChip(a.status)}</span></div></div>`;
 }
@@ -295,6 +313,57 @@ function incidentRow(i, withActions=true) {
     </div>` : ""}
     </div><div class="right">${priChip(i.priority)}<br><span style="display:inline-block;margin-top:5px">${statusChip(i.status)}</span></div></div>`;
 }
+/* ------------------------------------------------- list toolbar / paging */
+const listState = {};
+const ls = (tab) => listState[tab] || (listState[tab] = { q:"", status:"", severity:"", page:1, pageSize:10 });
+function toolbar(tab, statuses=[], severities=[]) {
+  const st = ls(tab);
+  return `<div class="toolbar" role="search">
+    <input type="text" placeholder="Search…" aria-label="Search ${tab}" value="${esc(st.q)}"
+      oninput="setFilter('${tab}','q',this.value)">
+    ${statuses.length ? `<select aria-label="Filter by status" onchange="setFilter('${tab}','status',this.value)">
+      <option value="">All statuses</option>
+      ${statuses.map(s=>`<option value="${s}" ${s===st.status?"selected":""}>${s.replaceAll("_"," ")}</option>`).join("")}</select>` : ""}
+    ${severities.length ? `<select aria-label="Filter by severity" onchange="setFilter('${tab}','severity',this.value)">
+      <option value="">All severities</option>
+      ${severities.map(s=>`<option value="${s}" ${s===st.severity?"selected":""}>${s}</option>`).join("")}</select>` : ""}
+    <select aria-label="Page size" onchange="setFilter('${tab}','pageSize',this.value)">
+      ${[5,10,25,50].map(n=>`<option value="${n}" ${n===st.pageSize?"selected":""}>${n} / page</option>`).join("")}</select>
+  </div>`;
+}
+function pager(tab, total) {
+  const st = ls(tab); const pages = Math.max(1, Math.ceil(total / st.pageSize));
+  if (total <= st.pageSize) return `<div class="muted">${total} result(s)</div>`;
+  return `<div class="toolbar"><span class="muted">${total} results · page ${st.page} of ${pages}</span>
+    <button class="btn small ghost" ${st.page<=1?"disabled":""} onclick="changePage('${tab}',-1)">Previous</button>
+    <button class="btn small ghost" ${st.page>=pages?"disabled":""} onclick="changePage('${tab}',1)">Next</button></div>`;
+}
+let filterTimer = null;
+function setFilter(tab, key, value) {
+  const st = ls(tab); st[key] = key === "pageSize" ? +value : value; st.page = 1;
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => showTab(tab).then(() => {
+    const el = document.querySelector(`input[aria-label="Search ${tab}"]`);
+    if (el && key === "q") { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }), key === "q" ? 350 : 0);
+}
+function changePage(tab, delta) { ls(tab).page += delta; showTab(tab); }
+async function apiList(path, tab) {
+  const st = ls(tab);
+  const qs = new URLSearchParams({ envelope:1, q:st.q, status:st.status,
+    severity:st.severity, page:st.page, pageSize:st.pageSize });
+  return api(`${path}?${qs}`);
+}
+const detailBox = (id) => `<div id="${id}"></div>`;
+async function loadDetail(boxId, path, render) {
+  const el = $(boxId); if (!el) return;
+  el.innerHTML = `<div class="loading">Loading detail…</div>`;
+  try { el.innerHTML = render(await api(path)); el.scrollIntoView({behavior:"smooth",block:"nearest"}); }
+  catch (e) { el.innerHTML = `<div class="error-box">${esc(e.message)}</div>`; }
+}
+const kv = (rows) => rows.filter(r => r[1] !== null && r[1] !== undefined && r[1] !== "")
+  .map(r => `<div class="row"><span class="muted">${esc(r[0])}</span><span class="right">${r[1]}</span></div>`).join("");
+
 const VIEWS = {
   async overview() {
     const sevOrder = ["critical","high","medium","low","info"];
@@ -345,62 +414,115 @@ const VIEWS = {
     </div>`;
   },
   async alerts() {
-    const [alerts, rbac] = await Promise.all([api("/api/alerts"), api("/api/rbac")]);
+    const [list, rbac] = await Promise.all([apiList("/api/alerts","alerts"), api("/api/rbac")]);
     usersCache = rbac.users;
     $("view").innerHTML = `<section class="card card-alerts"><h2><span class="no">01</span> Alerts queue</h2>
-      <div class="hint">Fingerprint-deduplicated by usp_CreateAlert; status changes obey the alert state machine trigger.</div>
-      ${alerts.map(a => alertRow(a)).join("") || empty("No alerts in database yet — run a simulation from Overview")}</section>`;
+      <div class="hint">Fingerprint-deduplicated by usp_CreateAlert; acknowledge, assign, escalate or close with disposition. Tick several alerts to create one incident.</div>
+      ${toolbar("alerts",["new","triaged","escalated","closed_true_positive","closed_false_positive","closed_benign"],SEV)}
+      <form onsubmit="return createFromSelected(event)" class="toolbar">
+        <input type="text" id="escTitle" placeholder="Incident title for selected alerts" aria-label="Incident title" style="flex:1;min-width:200px">
+        <select id="escPriority" aria-label="Priority">${["P1","P2","P3","P4"].map(p=>`<option ${p==="P2"?"selected":""}>${p}</option>`).join("")}</select>
+        <select id="escCategory" aria-label="Category">${["malware","phishing","unauthorized_access","data_exfiltration","denial_of_service","insider_threat","vulnerability_exploitation","policy_violation","other"].map(c=>`<option>${c}</option>`).join("")}</select>
+        <button class="btn secondary" type="submit">Create incident from selected</button>
+      </form>
+      ${list.rows.map(a => alertRow(a)).join("") || empty("No alerts match — run a simulation from Overview")}
+      ${pager("alerts", list.total)}${detailBox("alertDetail")}</section>`;
   },
   async incidents() {
-    const [incidents, rbac] = await Promise.all([api("/api/incidents"), api("/api/rbac")]);
+    const [list, rbac] = await Promise.all([apiList("/api/incidents","incidents"), api("/api/rbac")]);
     usersCache = rbac.users;
     $("view").innerHTML = `<section class="card card-incidents"><h2><span class="no">02</span> Incidents</h2>
       <div class="hint">Lifecycle, SLA deadlines, timeline and outbox are written by database triggers; transitions go through usp_TransitionIncident.</div>
-      ${incidents.map(i => incidentRow(i)).join("") || empty("No incidents yet")}
-      <div id="dossier"></div></section>`;
+      ${toolbar("incidents",["open","investigating","contained","eradicated","recovered","closed","reopened"],SEV)}
+      <form onsubmit="return createIncident(event)" class="toolbar">
+        <input type="text" id="incTitle" placeholder="New incident title" aria-label="New incident title" required style="flex:1;min-width:200px">
+        <select id="incPriority" aria-label="Priority">${["P1","P2","P3","P4"].map(p=>`<option ${p==="P3"?"selected":""}>${p}</option>`).join("")}</select>
+        <select id="incCategory" aria-label="Category">${["malware","phishing","unauthorized_access","data_exfiltration","denial_of_service","insider_threat","vulnerability_exploitation","policy_violation","other"].map(c=>`<option>${c}</option>`).join("")}</select>
+        <button class="btn" type="submit">Create incident</button>
+      </form>
+      ${list.rows.map(i => incidentRow(i)).join("") || empty("No incidents match")}
+      ${pager("incidents", list.total)}<div id="dossier"></div></section>`;
   },
   async ingestion() {
-    const [events, sources] = await Promise.all([api("/api/events"), api("/api/log-sources")]);
-    $("view").innerHTML = `<div class="cols">
+    const [list, sources, batches, suppressions] = await Promise.all([
+      apiList("/api/events","ingestion"), api("/api/log-sources"),
+      api("/api/ingestion-batches"), api("/api/suppressions")]);
+    $("view").innerHTML = `<div class="actions"><span class="lbl">Ingestion simulator</span>
+      <button class="btn" onclick="simulate('malware')">EDR malware</button>
+      <button class="btn secondary" onclick="simulate('brute_force')">SSH brute force</button>
+      <button class="btn secondary" onclick="simulate('exfiltration')">Exfiltration</button>
+      <button class="btn ghost" onclick="simulate('phishing')">Phishing</button></div>
+    <div class="cols">
       <section class="card card-terminal"><h2><span class="no">03</span> Security events</h2>
-        <div class="hint">Monthly-partitioned siem.SecurityEvents, newest first.</div>
-        ${events.slice(0,25).map(e => `<div class="row"><div class="grow"><b>${esc(e.event_type)}</b>
+        <div class="hint">Monthly-partitioned siem.SecurityEvents, newest first. Active suppressions stop alert creation (event still ingested).</div>
+        ${toolbar("ingestion",["success","failure","unknown"],SEV)}
+        ${list.rows.map(e => `<div class="row"><div class="grow"><b>${esc(e.event_type)}</b>
           <div class="muted">${esc(e.source)} · ${esc(e.asset || "—")} · ${esc(e.username || "—")} · ${esc(e.source_ip || "—")}<br>${esc(e.message)}</div></div>
-          <div class="right">${sevChip(e.severity)}<div class="muted">${fmtDate(e.eventTimeAt)}</div></div></div>`).join("") || empty("No events yet — run a simulation")}
+          <div class="right">${sevChip(e.severity)}<div class="muted">${esc(e.outcome || "")} · ${fmtDate(e.eventTimeAt)}</div></div></div>`).join("") || empty("No events match — run a simulation")}
+        ${pager("ingestion", list.total)}
+        <form onsubmit="return ingestEvent(event)" class="stack-form">
+          <b>Manual ingestion (usp_IngestEvent)</b>
+          <select id="evSource" aria-label="Log source">${sources.map(s=>`<option value="${s.id}">${esc(s.vendor||s.type)} (${esc(s.type)})</option>`).join("")}</select>
+          <input type="text" id="evType" placeholder="Event type e.g. failed_login" aria-label="Event type" required>
+          <input type="text" id="evMessage" placeholder="Message" aria-label="Message" required>
+          <select id="evSeverity" aria-label="Severity">${SEV.map((s,i)=>`<option value="${5-i}">${s}</option>`).join("")}</select>
+          <button class="btn secondary" type="submit">Ingest event</button>
+        </form>
       </section>
+      <div>
       <section class="card"><h2><span class="no">04</span> Log sources</h2>
         <div class="hint">Collection health and events-per-second per source.</div>
         ${sources.map(s => `<div class="row"><div class="grow"><b>${esc(s.vendor || s.type)}</b>
-          <div class="muted">${esc(s.type)} · ${esc(s.method)} · ${esc(s.asset || "no asset")} · last ${fmtDate(s.lastEventAt)}</div></div>
+          <div class="muted">${esc(s.type)} · ${esc(s.method)} · ${esc(s.asset || "no asset")} · last ${fmtDate(s.lastEventAt)}</div>
+          <select aria-label="Log source status" onchange="logSourceStatus(${s.id}, this.value)">
+            ${["healthy","delayed","down","disabled"].map(x=>`<option ${x===s.status?"selected":""}>${x}</option>`).join("")}</select></div>
           <div class="right">${statusChip(s.status)}<div class="muted">${Math.round(s.eps)} EPS</div></div></div>`).join("") || empty("No log sources")}
-      </section></div>`;
+      </section>
+      <section class="card" style="margin-top:16px"><h2><span class="no">05</span> Ingestion batches</h2>
+        ${batches.slice(0,10).map(b => `<div class="row"><div class="grow"><b>#${b.id}</b> ${esc(b.source)}
+          <div class="muted">key ${esc(b.idempotencyKey)} · events ${b.eventCount} · rejected ${b.rejectedCount} · ${fmtDate(b.receivedAt)}</div></div>
+          <div class="right">${statusChip(b.status)}</div></div>`).join("") || empty("No ingestion batches recorded")}
+      </section>
+      <section class="card card-intel" style="margin-top:16px"><h2><span class="no">06</span> Active suppressions</h2>
+        ${suppressions.filter(x=>x.active!==false && x.active!==0).map(x => `<div class="row"><div class="grow"><b>${esc(x.rule || "any rule")}</b>
+          <div class="muted">${esc(x.asset || "any asset")} · ${esc(x.reason)} · expires ${fmtDate(x.expiresAt)}</div></div>
+          <button class="btn small ghost" onclick="deleteSuppression(${x.id})">Remove</button></div>`).join("") || empty("No active suppressions")}
+      </section></div></div>`;
   },
   async assets() {
-    const assets = await api("/api/assets");
+    const list = await apiList("/api/assets","assets");
     $("view").innerHTML = `<section class="card card-assets"><h2><span class="no">05</span> Assets</h2>
-      <div class="hint">Temporal Assets table joined with v_AssetRisk (open alerts / incidents / vulnerabilities).</div>
-      ${assets.map(a => `<div class="row"><div class="grow"><b>${esc(a.hostname)}</b>
+      <div class="hint">Temporal Assets table joined with v_AssetRisk. Open a dossier for IP history (SCD-2), groups and vulnerabilities.</div>
+      ${toolbar("assets",["active","maintenance","quarantined","decommissioned"],SEV)}
+      ${list.rows.map(a => `<div class="row"><div class="grow"><b>${esc(a.hostname)}</b>
         <div class="muted">${esc(a.type)} · ${esc(a.os || "—")} · ${esc(a.department || "—")} · ${esc(a.ip || "no IP")}${a.internet_facing ? " · internet-facing" : ""}</div>
-        <div class="muted">alerts ${a.openAlerts} · incidents ${a.openIncidents} · vulns ${a.openVulnerabilities} · highest risk ${a.highestRisk}</div></div>
-        <div class="right">${sevChip(a.severity)}<br><span style="display:inline-block;margin-top:5px">${statusChip(a.status)}</span></div></div>`).join("") || empty("No assets in database yet")}</section>`;
+        <div class="muted">alerts ${a.openAlerts} · incidents ${a.openIncidents} · vulns ${a.openVulnerabilities} · highest risk ${a.highestRisk}</div>
+        <button class="btn small ghost" style="margin-top:6px" onclick="assetDetail(${a.id})">Asset dossier</button></div>
+        <div class="right">${sevChip(a.severity)}<br><span style="display:inline-block;margin-top:5px">${statusChip(a.status)}</span></div></div>`).join("") || empty("No assets match")}
+      ${pager("assets", list.total)}${detailBox("assetDetail")}</section>`;
   },
   async rules() {
-    const rules = await api("/api/rules");
+    const [list, mitre] = await Promise.all([apiList("/api/rules","rules"), api("/api/mitre")]);
     $("view").innerHTML = `<section class="card card-intel"><h2><span class="no">06</span> Detection rules &amp; MITRE</h2>
-      <div class="hint">Versioned rules mapped to ATT&amp;CK techniques; suppressions counted while unexpired.</div>
-      ${rules.map(r => `<div class="row"><div class="grow"><b>${esc(r.name)}</b>
+      <div class="hint">Versioned rules mapped to ATT&amp;CK. Open a rule for version history, suppressions and linked alerts.</div>
+      ${toolbar("rules",[],SEV)}
+      ${list.rows.map(r => `<div class="row"><div class="grow"><b>${esc(r.name)}</b>
         <div class="muted">${esc(r.description)}</div>
         <div class="muted">${esc(r.mitre || "—")} · ${esc(r.tactic || "—")} · v${esc(r.version)} (${esc(r.versions)} versions) · suppressions ${esc(r.suppressions)}</div>
-        <div class="code">${esc(r.queryLogic || "—")}</div></div>
+        <div class="code">${esc(r.queryLogic || "—")}</div>
+        <button class="btn small ghost" style="margin-top:6px" onclick="ruleDetail(${r.id})">Rule detail</button></div>
         <div class="right">${sevChip(r.severity)}<br>
         <button class="btn small ${r.enabled ? "ghost" : "secondary"}" style="margin-top:7px"
           onclick="ruleToggle(${r.id})">${r.enabled ? "Disable" : "Enable"}</button>
-        <div class="muted">${r.enabled ? "enabled" : "disabled"}</div></div></div>`).join("") || empty("No detection rules")}</section>`;
+        <div class="muted">${r.enabled ? "enabled" : "disabled"}</div></div></div>`).join("") || empty("No rules match")}
+      ${pager("rules", list.total)}${detailBox("ruleDetail")}
+      <div class="muted" style="margin-top:12px">Techniques: ${mitre.map(m=>esc(m.techniqueId+" "+m.name)).join(" · ")}</div></section>`;
   },
   async iocs() {
-    const iocs = await api("/api/iocs");
+    const list = await apiList("/api/iocs","iocs");
     $("view").innerHTML = `<section class="card card-intel"><h2><span class="no">07</span> Indicators of compromise</h2>
       <div class="hint">Canonicalised by trigger (domains/hashes lowercased); sightings and incident links counted live.</div>
+      ${toolbar("iocs",[])}
       <form onsubmit="return addIoc(event)" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
         <select id="iocType" aria-label="IOC type">
           ${["ip_address","domain","url","file_hash","email_address","file_name","registry_key"].map(t=>`<option>${t}</option>`).join("")}
@@ -409,76 +531,129 @@ const VIEWS = {
         <input type="text" id="iocThreat" placeholder="Threat type (optional)" aria-label="Threat type" style="flex:1;min-width:160px">
         <button class="btn" type="submit">Add IOC</button>
       </form>
-      ${iocs.map(i => `<div class="row"><div class="grow"><b>${esc(i.value)}</b>
-        <div class="muted">${esc(i.type)} · ${esc(i.threat || "—")} · source ${esc(i.source)} · sightings ${i.sightings} · incidents ${i.incidents}</div></div>
+      ${list.rows.map(i => `<div class="row"><div class="grow"><b>${esc(i.value)}</b>
+        <div class="muted">${esc(i.type)} · ${esc(i.threat || "—")} · source ${esc(i.source)} · sightings ${i.sightings} · incidents ${i.incidents}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button class="btn small ghost" onclick="iocDetail(${i.id})">Sightings</button>
+          <button class="btn small ghost" onclick="iocSighting(${i.id})">Record sighting</button>
+          <button class="btn small ghost" onclick="iocToggle(${i.id})">${i.active ? "Deactivate" : "Activate"}</button>
+        </div></div>
         <div class="right">${chip("conf " + i.confidence, i.confidence>=80 ? "sev-high" : "st-pending")}<br>
-        <span style="display:inline-block;margin-top:5px">${statusChip(i.active ? "active" : "inactive")}</span></div></div>`).join("") || empty("No IOCs yet")}</section>`;
+        <span style="display:inline-block;margin-top:5px">${statusChip(i.active ? "active" : "inactive")}</span></div></div>`).join("") || empty("No IOCs match")}
+      ${pager("iocs", list.total)}${detailBox("iocDetail")}</section>`;
   },
   async rbac() {
     const rbac = await api("/api/rbac"); usersCache = rbac.users;
+    const deptName = (id) => (rbac.departments.find(d=>d.id===id)||{}).name || id;
     $("view").innerHTML = `<div class="cols">
       <section class="card"><h2><span class="no">08</span> Users</h2>
         <div class="hint">Authorisation identities only — no passwords stored; workload from v_AnalystWorkload.</div>
         ${rbac.users.map(u => `<div class="row"><div class="grow"><b>${esc(u.name)}</b>
           <div class="muted">${esc(u.email)} · ${esc(u.department || "—")}</div>
-          <div class="muted">roles: ${esc(u.roles || "none")} · open alerts ${u.openAlerts} · open incidents ${u.openIncidents}</div></div>
+          <div class="muted">roles: ${esc(u.roles || "none")} · open alerts ${u.openAlerts} · open incidents ${u.openIncidents}</div>
+          <div class="muted">department access (RLS): ${rbac.userDepartmentAccess.filter(x=>x.userId===u.id).map(x=>esc(deptName(x.departmentId))).join(", ") || "none"}</div></div>
           <div class="right">${statusChip(u.active ? "active" : "inactive")}</div></div>`).join("") || empty("No users")}
+        <div class="hint" style="margin-top:10px">${esc(rbac.note || "")}</div>
       </section>
-      <section class="card card-ledger"><h2><span class="no">09</span> Roles &amp; permissions</h2>
-        <div class="hint">Many-to-many RBAC; identity changes are admin work (denied to the app role).</div>
+      <section class="card card-ledger wide"><h2><span class="no">09</span> Roles × permissions matrix</h2>
+        <div class="matrix-wrap"><table class="matrix"><thead><tr><th>Role</th>
+          ${rbac.permissions.map(p=>`<th title="${esc(p.description)}">${esc(p.code)}</th>`).join("")}</tr></thead>
+          <tbody>${rbac.matrix.map(m => `<tr><th>${esc(m.role)}</th>
+            ${rbac.permissions.map(p=>`<td class="${m.permissions.includes(p.code)?"yes":"no"}">${m.permissions.includes(p.code)?"✓":"—"}</td>`).join("")}</tr>`).join("")}
+          </tbody></table></div>
         ${rbac.roles.map(r => `<div class="row"><div class="grow"><b>${esc(r.name)}</b>
-          <div class="muted">${esc(r.description)}</div>
-          <div class="code">${esc(r.permissions || "no permissions")}</div></div></div>`).join("") || empty("No roles")}
+          <div class="muted">${esc(r.description)}</div></div></div>`).join("")}
+      </section>
+      <section class="card"><h2><span class="no">10</span> Departments</h2>
+        ${rbac.departments.map(d => `<div class="row"><div class="grow"><b>${esc(d.name)}</b>
+          <div class="muted">${esc(d.location || "—")} · users ${d.users} · assets ${d.assets}</div></div></div>`).join("") || empty("No departments")}
       </section></div>`;
   },
   async audit() {
-    const [audit, outbox] = await Promise.all([api("/api/audit"), api("/api/outbox")]);
+    const [list, outbox] = await Promise.all([apiList("/api/audit","audit"), apiList("/api/outbox","audit")]);
     $("view").innerHTML = `<div class="cols">
       <section class="card card-ledger"><h2><span class="no">10</span> Audit chain</h2>
         <div class="hint">Append-only, SHA2-256 hash-chained; UPDATE/DELETE denied to the app role.</div>
+        ${toolbar("audit")}
         <div class="actions"><button class="btn" onclick="verifyChain()">Verify chain</button>
         <span class="muted" id="verifyResult"></span></div>
-        ${audit.slice(0,30).map(a => `<div class="row"><div class="grow"><b>${esc(a.entity)} #${esc(a.entityId)}</b> ${esc(a.action)}
+        ${list.rows.map(a => `<div class="row"><div class="grow"><b>${esc(a.entity)} #${esc(a.entityId)}</b> ${esc(a.action)}
           <div class="muted">${esc(a.actor || "system")} · ${fmtDate(a.createdAt)}</div>
-          <div class="hash">hash ${esc(a.hash ? String(a.hash).slice(0,32)+"…" : "—")}</div></div></div>`).join("") || empty("No audit entries yet")}
+          <div class="hash">hash ${esc(a.hash ? String(a.hash).slice(0,32)+"…" : "—")}<br>prev ${esc(a.prevHash ? String(a.prevHash).slice(0,32)+"…" : "GENESIS")}</div></div></div>`).join("") || empty("No audit entries match")}
+        ${pager("audit", list.total)}
       </section>
       <section class="card"><h2><span class="no">11</span> Notification outbox</h2>
         <div class="hint">Transactional outbox written by incident triggers (P1/P2 created, closed).</div>
-        ${outbox.map(o => `<div class="row"><div class="grow"><b>${esc(o.topic)}</b>
-          <div class="muted">attempts ${o.attempts} · ${fmtDate(o.createdAt)}${o.lastError ? " · " + esc(o.lastError) : ""}</div>
+        ${outbox.rows.map(o => `<div class="row"><div class="grow"><b>${esc(o.topic)}</b>
+          <div class="muted">attempts ${o.attempts} · ${fmtDate(o.createdAt)}${o.lastError ? " · " + esc(o.lastError) : ""}${o.sentAt ? " · sent " + fmtDate(o.sentAt) : ""}</div>
           <div class="code">${esc(o.payload)}</div></div>
           <div class="right">${statusChip(o.status)}<br>
           ${o.status!=="sent" ? `<button class="btn small ghost" style="margin-top:7px" onclick="outboxRetry(${o.id})">Retry</button>` : ""}</div></div>`).join("") || empty("Outbox empty")}
       </section></div>`;
   },
   async system() {
-    const s = await api("/api/system");
+    const [s, policies] = await Promise.all([api("/api/system"), api("/api/policies")]);
     $("view").innerHTML = `<div class="cols">
       <section class="card"><h2><span class="no">12</span> Schema</h2>
         <div class="hint">Live object counts from sys.* in schema siem.</div>
-        ${[["Tables",s.tables],["Views",s.views],["Stored procedures",s.procedures],["Triggers",s.triggers]]
-          .map(([l,n]) => `<div class="row"><span>${l}</span><b>${n}</b></div>`).join("")}
+        ${[["Tables",s.tables],["Views",s.views],["Stored procedures",s.procedures],["Triggers",s.triggers],
+           ["Indexes",s.indexes],["Foreign keys",s.foreignKeys],["Check constraints",s.checkConstraints],
+           ["RLS policies (enabled)",s.rlsPolicies]]
+          .map(([l,n]) => `<div class="row"><span>${l}</span><b>${n ?? "—"}</b></div>`).join("")}
         <div class="muted" style="margin-top:8px">Partitioned SecurityEvents + AuditLog · temporal Assets · RLS on Alerts/Incidents/Assets · columnstore analytics · dynamic data masking.</div>
+        <h2 style="margin-top:16px">Partitions</h2>
+        ${(s.partitions||[]).map(p=>`<div class="row"><span>${esc(p.table)} · partition ${p.partition}</span><b>${p.rows} rows</b></div>`).join("") || empty("No partition data")}
+        <h2 style="margin-top:16px">Migrations</h2>
+        ${(s.migrations||[]).map(m=>`<div class="row"><span>v${m.version} ${esc(m.name)}</span><span class="muted">${fmtDate(m.appliedAt)}</span></div>`).join("") || empty("No migrations")}
       </section>
-      <section class="card card-ledger"><h2><span class="no">13</span> SLA &amp; retention policies</h2>
-        ${(s.sla||[]).map(p => `<div class="row"><div class="grow">${priChip(p.priority)}
-          <span class="muted">response ${p.responseMinutes}m · containment ${p.containmentMinutes}m · resolution ${p.resolutionMinutes}m</span></div></div>`).join("")}
-        ${(s.retention||[]).map(r => `<div class="row"><div class="grow"><b>${esc(r.dataClass)}</b>
-          <div class="muted">hot ${r.hotDays}d · archive ${r.archiveDays}d</div></div></div>`).join("")}
+      <section class="card card-ledger"><h2><span class="no">13</span> SLA, retention &amp; severity policies</h2>
+        <div class="hint">${esc(policies.note || "")}</div>
+        ${policies.sla.map(p => `<form class="row" onsubmit="return saveSla(event,'${p.priority}')">
+          <div class="grow">${priChip(p.priority)}
+          <span class="muted">response / containment / resolution (minutes)</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px">
+            <input type="number" min="1" value="${p.responseMinutes}" aria-label="Response minutes" id="sla-r-${p.priority}" style="width:90px">
+            <input type="number" min="1" value="${p.containmentMinutes}" aria-label="Containment minutes" id="sla-c-${p.priority}" style="width:90px">
+            <input type="number" min="1" value="${p.resolutionMinutes}" aria-label="Resolution minutes" id="sla-res-${p.priority}" style="width:90px">
+            <button class="btn small ghost" type="submit">Save</button></div></div></form>`).join("")}
+        ${policies.retention.map(r => `<form class="row" onsubmit="return saveRetention(event,'${esc(r.dataClass)}')">
+          <div class="grow"><b>${esc(r.dataClass)}</b>
+          <div class="muted">hot / archive days · ${esc(r.legalBasis || "")}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px">
+            <input type="number" min="1" value="${r.hotDays}" aria-label="Hot days" id="ret-hot-${esc(r.dataClass)}" style="width:90px">
+            <input type="number" min="1" value="${r.archiveDays}" aria-label="Archive days" id="ret-arc-${esc(r.dataClass)}" style="width:90px">
+            <button class="btn small ghost" type="submit">Save</button></div></div></form>`).join("")}
+        <div class="muted" style="margin-top:8px">Severity levels: ${policies.severityLevels.map(x=>esc(x.code)).join(" · ")}</div>
         ${(s.mttr||[]).map(m => `<div class="row"><div class="grow"><b>MTTR ${esc(m.priority)}</b>
-          <div class="muted">${m.closedIncidents} closed · avg resolution ${Number(m.avgResolutionHours||0).toFixed(1)}h</div></div></div>`).join("")}
+          <div class="muted">${m.closedIncidents} closed · avg resolution ${Number(m.avgResolutionHours||0).toFixed(1)}h · avg response ${Number(m.avgResponseMinutes||0).toFixed(0)}m</div></div></div>`).join("")}
       </section>
       <section class="card"><h2><span class="no">14</span> Response actions</h2>
         ${(s.responseActions||[]).map(a => `<div class="row"><div class="grow"><b>${esc(a.type)}</b>
-          <div class="muted">incident #${a.incidentId} · ${esc(a.target)}${a.result ? " · " + esc(a.result) : ""}</div></div>
+          <div class="muted">incident #${a.incidentId} · ${esc(a.target)}${a.result ? " · " + esc(a.result) : ""}</div>
+          <select aria-label="Action status" onchange="actionStatus(${a.id}, this.value)">
+            ${["planned","in_progress","completed","failed","rolled_back"].map(x=>`<option ${x===a.status?"selected":""}>${x}</option>`).join("")}</select></div>
           <div class="right">${statusChip(a.status)}</div></div>`).join("") || empty("No response actions")}
       </section>
-      <section class="card card-ledger"><h2><span class="no">15</span> Evidence &amp; suppressions</h2>
+      <section class="card card-ledger"><h2><span class="no">15</span> Evidence, suppressions, catalogue</h2>
         ${(s.evidence||[]).map(e => `<div class="row"><div class="grow"><b>${esc(e.fileName)}</b>
-          <div class="muted">${esc(e.type)} · incident #${e.incidentId} · ${e.sizeBytes} bytes</div></div>
-          <div class="right">${chip(e.legalHold ? "legal hold" : "no hold", e.legalHold ? "st-pending" : "st-off")}</div></div>`).join("") || empty("No evidence collected")}
+          <div class="muted">${esc(e.type)} · incident #${e.incidentId} · ${e.sizeBytes} bytes · ${esc(e.collectedBy || "")}</div>
+          <div class="hash">${esc(e.sha256 || "")}</div></div>
+          <div class="right">${chip(e.legalHold ? "legal hold" : "no hold", e.legalHold ? "st-pending" : "st-off")}<br>
+          <button class="btn small ghost" style="margin-top:6px" onclick="legalHold(${e.id})">${e.legalHold ? "Release hold" : "Place hold"}</button></div></div>`).join("") || empty("No evidence collected")}
         ${(s.suppressions||[]).map(x => `<div class="row"><div class="grow"><b>Suppression</b>
-          <div class="muted">${esc(x.rule || "any rule")} · ${esc(x.asset || "any asset")} · ${esc(x.reason)} · expires ${fmtDate(x.expiresAt)}</div></div></div>`).join("")}
+          <div class="muted">${esc(x.rule || "any rule")} · ${esc(x.asset || "any asset")} · ${esc(x.reason)} · expires ${fmtDate(x.expiresAt)}</div></div>
+          <button class="btn small ghost" onclick="deleteSuppression(${x.id})">Remove</button></div>`).join("")}
+        <h2 style="margin-top:16px">Vulnerabilities</h2>
+        ${(s.vulnerabilities||[]).map(v=>`<div class="row"><div class="grow"><b>${esc(v.cve)}</b>
+          <div class="muted">${esc(v.title)} · CVSS ${v.cvss ?? "—"} · open assets ${v.openAssets ?? (v.assets||[]).length}</div></div>
+          <div class="right">${sevChip(v.severity)}</div></div>`).join("") || empty("No vulnerabilities")}
+        <h2 style="margin-top:16px">Asset groups</h2>
+        ${(s.assetGroups||[]).map(g=>`<div class="row"><div class="grow"><b>${esc(g.name)}</b>
+          <div class="muted">${esc(g.description || "")} · ${esc(Array.isArray(g.members) ? g.members.join(", ") : (g.members || ""))}</div></div></div>`).join("") || empty("No asset groups")}
+        <h2 style="margin-top:16px">Ingestion batches</h2>
+        ${(s.batches||[]).slice(0,8).map(b=>`<div class="row"><div class="grow"><b>#${b.id}</b> ${esc(b.source)}
+          <div class="muted">events ${b.eventCount} · rejected ${b.rejectedCount}</div></div>
+          <div class="right">${statusChip(b.status)}</div></div>`).join("") || empty("No batches")}
       </section></div>`;
   },
 };
@@ -490,9 +665,16 @@ async function act(fn, okMsg) {
   showTab(currentTab);
 }
 const simulate = (scenario) => act(() => post("/api/simulate", { scenario }),
-  r => r.deduplicated ? "Detection: existing alert deduplicated (occurrence +1)" : "Detection: new alert created");
-const alertStatus = (id, status) => act(() => post(`/api/alerts/${id}/status`, { status }),
-  `Alert #${id} → ${status.replaceAll("_"," ")}`);
+  r => r.suppressed ? (r.message || "Alert suppressed") : r.deduplicated ? "Detection: existing alert deduplicated (occurrence +1)" : "Detection: new alert created");
+function alertStatus(id, status) {
+  let closureReason = null;
+  if (status.startsWith("closed")) {
+    closureReason = prompt("Closure disposition / reason:");
+    if (!closureReason) { toast("Closure cancelled — disposition required", true); showTab(currentTab); return; }
+  }
+  act(() => post(`/api/alerts/${id}/status`, { status, closureReason }),
+    `Alert #${id} → ${status.replaceAll("_"," ")}`);
+}
 const alertAssign = (id, userId) => { if (userId) act(() => post(`/api/alerts/${id}/assign`, { userId:+userId }), `Alert #${id} assigned`); };
 const incidentAssign = (id, userId) => { if (userId) act(() => post(`/api/incidents/${id}/assign`, { userId:+userId }), `Incident #${id} assigned`); };
 function incidentTransition(id, status) {
@@ -529,34 +711,276 @@ async function incidentDetail(id) {
   const el = $("dossier");
   el.innerHTML = `<div class="loading">Loading dossier…</div>`;
   try {
-    const d = await api(`/api/incidents/${id}`);
-    el.innerHTML = `<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
-      <h2 style="font-family:Fraunces,serif;font-style:italic">Dossier — ${esc(d.incident.number)}</h2>
-      <div class="muted">${esc(d.incident.description || "")}</div>
-      <div class="timeline" style="margin-top:10px">
+    const [d, assets, iocs] = await Promise.all([
+      api(`/api/incidents/${id}`), api("/api/assets"), api("/api/iocs")]);
+    const i = d.incident;
+    el.innerHTML = `<div class="detail">
+      <h3>Dossier — ${esc(i.number)} · ${esc(i.title)}</h3>
+      ${kv([["Category",esc(i.category)],["Priority",priChip(i.priority)],["Severity",sevChip(i.severity)],
+        ["Status",statusChip(i.status)],["Assignee",esc(i.assignee||"unassigned")],
+        ["Detected",fmtDate(i.detectedAt)],["Response due",fmtDate(i.responseDueAt)],
+        ["Resolution due",fmtDate(i.resolutionDueAt)],["SLA", i.slaBreached ? "BREACHED" : "within SLA"],
+        ["Description",esc(i.description||"")],["Root cause",esc(i.rootCause||"")]])}
+      <h3>Timeline (append-only)</h3>
+      <div class="timeline">
         ${(d.timeline||[]).map(t => `<div class="row"><div class="grow"><b>${esc(t.action)}</b>
           <div class="muted">${esc(t.details)} · ${esc(t.actor || "system")} · ${fmtDate(t.createdAt)}</div></div></div>`).join("") || empty("No timeline entries")}
       </div>
+      <form onsubmit="return addTimeline(event, ${id})" class="toolbar">
+        <select id="tlAction" aria-label="Timeline action">
+          ${["note","investigation","containment","eradication","recovery","escalation"].map(x=>`<option>${x}</option>`).join("")}</select>
+        <input type="text" id="tlDetails" placeholder="Timeline note" aria-label="Timeline note" required style="flex:1;min-width:200px">
+        <button class="btn secondary" type="submit">Add timeline note</button>
+      </form>
+      <h3>Comments</h3>
       ${(d.comments||[]).map(c => `<div class="row"><div class="grow" style="font-family:Fraunces,serif;font-style:italic">“${esc(c.body)}”
-        <div class="muted" style="font-family:Inter,sans-serif">— ${esc(c.author)} · ${fmtDate(c.createdAt)}</div></div></div>`).join("")}
+        <div class="muted" style="font-family:Inter,sans-serif">— ${esc(c.author)} · ${fmtDate(c.createdAt)}${c.internal ? " · internal" : ""}</div></div></div>`).join("") || empty("No comments yet")}
       <form onsubmit="return addComment(event, ${id})" style="display:flex;gap:8px;margin-top:10px">
         <input type="text" id="commentBody" placeholder="Add investigation comment" aria-label="Incident comment" required style="flex:1">
         <button class="btn" type="submit">Comment</button>
       </form>
-      <div class="muted" style="margin-top:10px">Linked alerts: ${(d.alerts||[]).map(a=>"#"+a.id).join(", ") || "none"}
-        · IOCs: ${(d.iocs||[]).map(i=>esc(i.value)).join(", ") || "none"}
-        · Actions: ${(d.actions||[]).map(a=>esc(a.type)+" ("+esc(a.status)+")").join(", ") || "none"}
-        · Evidence: ${(d.evidence||[]).map(e=>esc(e.fileName)).join(", ") || "none"}</div>
+      <h3>Linked alerts</h3>
+      ${(d.alerts||[]).map(a=>`<div class="row"><div class="grow"><b>#${a.id}</b> ${esc(a.title)}</div>
+        <div class="right">${sevChip(a.severity, " " + a.risk_score)} ${statusChip(a.status)}</div></div>`).join("") || empty("No linked alerts")}
+      <h3>Affected assets</h3>
+      ${(d.assets||[]).map(a=>`<div class="row"><div class="grow"><b>${esc(a.hostname)}</b>
+        <div class="muted">${esc(a.type||"")} · impact ${esc(a.impact||"affected")}</div></div>
+        <div class="right">${statusChip(a.status||"active")}</div></div>`).join("") || empty("No linked assets")}
+      <form onsubmit="return linkAsset(event, ${id})" class="toolbar">
+        <select id="linkAssetId" aria-label="Asset to link">${assets.map(a=>`<option value="${a.id}">${esc(a.hostname)}</option>`).join("")}</select>
+        <select id="linkImpact" aria-label="Impact">${["affected","compromised","contained","cleared"].map(x=>`<option>${x}</option>`).join("")}</select>
+        <button class="btn ghost" type="submit">Link asset</button>
+      </form>
+      <h3>Linked IOCs</h3>
+      ${(d.iocs||[]).map(x=>`<div class="row"><div class="grow"><b>${esc(x.value)}</b>
+        <div class="muted">${esc(x.type)} · ${esc(x.threat||"—")} · confidence ${x.confidence}</div></div></div>`).join("") || empty("No linked IOCs")}
+      <form onsubmit="return linkIoc(event, ${id})" class="toolbar">
+        <select id="linkIocId" aria-label="IOC to link">${iocs.map(x=>`<option value="${x.id}">${esc(x.value)}</option>`).join("")}</select>
+        <button class="btn ghost" type="submit">Link IOC</button>
+      </form>
+      <h3>Response actions</h3>
+      ${(d.actions||[]).map(a=>`<div class="row"><div class="grow"><b>${esc(a.type)}</b> — ${esc(a.target)}
+        <div class="muted">${esc(a.result||"")}${a.rollbackPlan ? " · rollback: "+esc(a.rollbackPlan) : ""}${a.performedBy ? " · "+esc(a.performedBy) : ""}</div>
+        <select aria-label="Action status" onchange="dossierActionStatus(${a.id}, this.value, ${id})">
+          ${["planned","in_progress","completed","failed","rolled_back"].map(x=>`<option ${x===a.status?"selected":""}>${x}</option>`).join("")}</select></div>
+        <div class="right">${statusChip(a.status)}</div></div>`).join("") || empty("No response actions")}
+      <form onsubmit="return addAction(event, ${id})" class="stack-form">
+        <b>Add response action</b>
+        <select id="actType" aria-label="Action type">
+          ${["block_ip","isolate_host","disable_account","reset_password","quarantine_file","patch_system","restore_backup","notify_stakeholders","revoke_sessions","other"].map(x=>`<option>${x}</option>`).join("")}</select>
+        <input type="text" id="actTarget" placeholder="Target (host, IP, account…)" aria-label="Action target" required>
+        <input type="text" id="actRollback" placeholder="Rollback plan (optional)" aria-label="Rollback plan">
+        <button class="btn secondary" type="submit">Add action</button>
+      </form>
+      <h3>Evidence &amp; chain of custody</h3>
+      ${(d.evidence||[]).map(e=>`<div class="row"><div class="grow"><b>${esc(e.fileName)}</b>
+        <div class="muted">${esc(e.type)} · ${e.sizeBytes} bytes · collected by ${esc(e.collectedBy||"—")} · ${fmtDate(e.collectedAt)}</div>
+        <div class="hash">sha256 ${esc(e.sha256||"")}<br>path ${esc(e.storagePath||"")}</div>
+        ${(e.custody||[]).map(c=>`<div class="muted">custody: ${esc(c.fromUser||"—")} → ${esc(c.toUser)} · ${esc(c.purpose)} · ${fmtDate(c.transferredAt)}</div>`).join("")}
+        <form onsubmit="return addCustody(event, ${e.id}, ${id})" class="toolbar">
+          <select id="custodyTo-${e.id}" aria-label="Transfer custody to">${userOptions(null)}</select>
+          <input type="text" id="custodyPurpose-${e.id}" placeholder="Purpose" aria-label="Custody purpose" required style="flex:1;min-width:140px">
+          <button class="btn small ghost" type="submit">Transfer custody</button>
+        </form></div>
+        <div class="right">${chip(e.legalHold ? "legal hold" : "no hold", e.legalHold ? "st-pending" : "st-off")}<br>
+        <button class="btn small ghost" style="margin-top:6px" onclick="dossierLegalHold(${e.id}, ${id})">${e.legalHold ? "Release hold" : "Place hold"}</button></div></div>`).join("") || empty("No evidence collected")}
+      <form onsubmit="return addEvidence(event, ${id})" class="stack-form">
+        <b>Collect evidence (metadata + SHA-256; bytes stay in object storage)</b>
+        <select id="evType2" aria-label="Evidence type">
+          ${["log_file","screenshot","memory_image","disk_image","packet_capture","email","report","other"].map(x=>`<option>${x}</option>`).join("")}</select>
+        <input type="text" id="evFile" placeholder="File name" aria-label="Evidence file name" required>
+        <input type="text" id="evSha" placeholder="SHA-256 (64 hex chars)" aria-label="Evidence SHA-256" required>
+        <input type="number" id="evSize" placeholder="Size bytes" aria-label="Evidence size bytes" min="0">
+        <button class="btn secondary" type="submit">Collect evidence</button>
+      </form>
     </div>`;
     el.scrollIntoView({ behavior:"smooth", block:"nearest" });
   } catch (e) { el.innerHTML = `<div class="error-box">${esc(e.message)}</div>`; }
 }
+function dossierRefresh(id, promise, msg) {
+  promise.then(() => { toast(msg); incidentDetail(id); refreshChrome().catch(()=>{}); })
+    .catch(e => toast(e.message, true));
+}
+function addTimeline(ev, id) { ev.preventDefault();
+  dossierRefresh(id, post(`/api/incidents/${id}/timeline`, { action:$("tlAction").value, details:$("tlDetails").value }), "Timeline note added");
+  return false; }
+function linkAsset(ev, id) { ev.preventDefault();
+  dossierRefresh(id, post(`/api/incidents/${id}/assets`, { assetId:+$("linkAssetId").value, impact:$("linkImpact").value }), "Asset linked");
+  return false; }
+function linkIoc(ev, id) { ev.preventDefault();
+  dossierRefresh(id, post(`/api/incidents/${id}/iocs`, { iocId:+$("linkIocId").value }), "IOC linked");
+  return false; }
+function addAction(ev, id) { ev.preventDefault();
+  dossierRefresh(id, post(`/api/incidents/${id}/actions`, { type:$("actType").value,
+    target:$("actTarget").value, rollbackPlan:$("actRollback").value || null }), "Response action added");
+  return false; }
+function dossierActionStatus(actionId, status, incidentId) {
+  dossierRefresh(incidentId, post(`/api/response-actions/${actionId}/status`, { status }), `Action → ${status}`);
+}
+function dossierLegalHold(evidenceId, incidentId) {
+  dossierRefresh(incidentId, post(`/api/evidence/${evidenceId}/legal-hold`, {}), "Legal hold updated");
+}
+function addCustody(ev, evidenceId, incidentId) { ev.preventDefault();
+  dossierRefresh(incidentId, post(`/api/evidence/${evidenceId}/custody`,
+    { toUserId:+$(`custodyTo-${evidenceId}`).value, purpose:$(`custodyPurpose-${evidenceId}`).value }),
+    "Custody transferred");
+  return false; }
+function addEvidence(ev, id) { ev.preventDefault();
+  dossierRefresh(id, post(`/api/incidents/${id}/evidence`, { type:$("evType2").value,
+    fileName:$("evFile").value, sha256:$("evSha").value, sizeBytes:+$("evSize").value || 0 }),
+    "Evidence collected");
+  return false; }
+
 function addComment(ev, id) {
   ev.preventDefault();
   const body = $("commentBody").value;
   post(`/api/incidents/${id}/comment`, { body })
     .then(() => { toast("Comment added"); incidentDetail(id); })
     .catch(e => toast(e.message, true));
+  return false;
+}
+
+/* ------------------------------------------------- parity detail/actions */
+function alertDetail(id) {
+  loadDetail("alertDetail", `/api/alerts/${id}`, d => `<div class="detail">
+    <h3>Alert #${d.alert.id} — ${esc(d.alert.title)}</h3>
+    ${kv([["Rule", esc(d.alert.rule_name||"—") + (d.alert.ruleVersion ? " v"+d.alert.ruleVersion : "")],
+      ["MITRE", esc(d.alert.mitre||"—")],["Asset", esc(d.alert.asset||"—")],
+      ["Department", esc(d.alert.department||"—")],["Fingerprint", esc(d.alert.fingerprint||"—")],
+      ["Risk", d.alert.risk_score + " (" + esc(d.alert.risk_band||"") + ")"],
+      ["Occurrences", d.alert.occurrences],["Assignee", esc(d.alert.assignee||"unassigned")],
+      ["First seen", fmtDate(d.alert.firstSeenAt)],["Last seen", fmtDate(d.alert.lastSeenAt)],
+      ["Linked incident", d.incidentId ? "#"+d.incidentId : "none"],
+      ["Closure", d.alert.closureReason ? esc(d.alert.closureReason) : ""]])}
+    <h3>Linked events</h3>
+    ${(d.events||[]).map(e=>`<div class="row"><div class="grow"><b>${esc(e.event_type)}</b>
+      <div class="muted">${esc(e.source)} · ${esc(e.username||"—")} · ${esc(e.source_ip||"—")} · ${fmtDate(e.eventTimeAt)}<br>${esc(e.message)}</div></div>
+      <div class="right">${sevChip(e.severity)}</div></div>`).join("") || empty("No linked events")}
+    <h3>Matching suppressions</h3>
+    ${(d.suppressions||[]).map(x=>`<div class="row"><div class="grow">${esc(x.reason)}
+      <div class="muted">expires ${fmtDate(x.expiresAt)}</div></div></div>`).join("") || empty("No active suppression matches this alert")}
+  </div>`);
+}
+function assetDetail(id) {
+  loadDetail("assetDetail", `/api/assets/${id}`, d => `<div class="detail">
+    <h3>${esc(d.asset.hostname)} dossier</h3>
+    ${kv([["Type",esc(d.asset.type)],["OS",esc(d.asset.os||"—")],["Department",esc(d.asset.department||"—")],
+      ["Owner",esc(d.asset.owner||"—")],["Classification",esc(d.asset.classification||"internal")],
+      ["Internet-facing", d.asset.internet_facing ? "yes" : "no"],
+      ["Groups", (d.groups||[]).map(g=>esc(g.name)).join(", ") || "none"]])}
+    <h3>IP history (SCD Type-2)</h3>
+    ${(d.ipHistory||[]).map(h=>`<div class="row"><span><b>${esc(h.ip)}</b> ${h.primary?"· primary":""}</span>
+      <span class="muted">${fmtDate(h.validFrom)} → ${h.validTo?fmtDate(h.validTo):"current"} · ${esc(h.source)}</span></div>`).join("") || empty("No IP history")}
+    <h3>Vulnerabilities</h3>
+    ${(d.vulnerabilities||[]).map(v=>`<div class="row"><div class="grow"><b>${esc(v.cve)}</b>
+      <div class="muted">${esc(v.title)} · CVSS ${v.cvss ?? "—"}</div></div>
+      <div class="right">${sevChip(v.severity)}<br><span style="display:inline-block;margin-top:5px">${statusChip(v.status||"open")}</span></div></div>`).join("") || empty("No vulnerabilities on this asset")}
+    <h3>Alerts / incidents / recent events</h3>
+    ${(d.alerts||[]).map(a=>alertRow(a,false)).join("")}
+    ${(d.incidents||[]).map(i=>`<div class="row"><div class="grow"><b>${esc(i.number)}</b> ${esc(i.title)}
+      <div class="muted">impact ${esc(i.impact||"affected")}</div></div><div class="right">${priChip(i.priority)} ${statusChip(i.status)}</div></div>`).join("")}
+    ${(d.events||[]).slice(0,8).map(e=>`<div class="row"><div class="grow"><b>${esc(e.event_type)}</b>
+      <div class="muted">${esc(e.source)} · ${fmtDate(e.eventTimeAt)} · ${esc(e.message)}</div></div>
+      <div class="right">${sevChip(e.severity)}</div></div>`).join("")}
+  </div>`);
+}
+function ruleDetail(id) {
+  loadDetail("ruleDetail", `/api/rules/${id}`, d => `<div class="detail">
+    <h3>${esc(d.rule.name)} — v${esc(d.rule.version)}</h3>
+    ${kv([["MITRE",(d.mitre||[]).map(m=>esc(m.techniqueId+" "+m.name+" ("+m.tactic+")")).join(", ")||"—"],
+      ["Created by",esc(d.rule.createdBy||"—")],["Enabled",d.rule.enabled?"yes":"no"]])}
+    <h3>Version history</h3>
+    ${(d.versions||[]).map(v=>`<div class="row"><div class="grow"><b>v${v.version}</b>
+      <div class="code">${esc(v.queryLogic)}</div>
+      <div class="muted">${esc(v.changeReason)} · ${esc(v.createdBy||"—")} · ${fmtDate(v.createdAt)}</div></div></div>`).join("") || empty("No versions")}
+    <form onsubmit="return addRuleVersion(event,${id})" class="stack-form">
+      <b>New rule version</b>
+      <input type="text" id="rvLogic" placeholder="Query logic" aria-label="Query logic" required>
+      <input type="text" id="rvReason" placeholder="Change reason" aria-label="Change reason" required>
+      <button class="btn secondary" type="submit">Publish version</button>
+    </form>
+    <h3>Suppressions</h3>
+    ${(d.suppressions||[]).map(x=>`<div class="row"><div class="grow">${esc(x.reason)}
+      <div class="muted">${esc(x.asset||"any asset")} · expires ${fmtDate(x.expiresAt)} · ${esc(x.createdBy||"")}</div></div>
+      <button class="btn small ghost" onclick="deleteSuppression(${x.id})">Remove</button></div>`).join("") || empty("No suppressions for this rule")}
+    <form onsubmit="return addSuppression(event,${id})" class="stack-form">
+      <b>Add suppression (must expire)</b>
+      <input type="text" id="supReason" placeholder="Reason e.g. backup window" aria-label="Suppression reason" required>
+      <input type="number" id="supHours" value="24" min="1" max="2160" aria-label="Suppression hours">
+      <button class="btn secondary" type="submit">Suppress rule</button>
+    </form>
+    <h3>Linked alerts</h3>
+    ${(d.alerts||[]).map(a=>alertRow(a,false)).join("") || empty("No alerts from this rule yet")}
+  </div>`);
+}
+function iocDetail(id) {
+  loadDetail("iocDetail", `/api/iocs/${id}`, d => `<div class="detail">
+    <h3>${esc(d.ioc.value)}</h3>
+    ${kv([["Type",esc(d.ioc.type)],["Threat",esc(d.ioc.threat||"—")],["Confidence",d.ioc.confidence],
+      ["Source",esc(d.ioc.source)],["First seen",fmtDate(d.ioc.firstSeenAt)],["Last seen",fmtDate(d.ioc.lastSeenAt)]])}
+    <h3>Sightings</h3>
+    ${(d.sightings||[]).map(x=>`<div class="row"><span>${esc(x.asset||"unknown asset")}</span>
+      <span class="muted">${fmtDate(x.seenAt)}${x.eventId?" · event #"+x.eventId:""}</span></div>`).join("") || empty("No sightings recorded")}
+    <h3>Linked incidents</h3>
+    ${(d.incidents||[]).map(i=>`<div class="row"><div class="grow"><b>${esc(i.number)}</b> ${esc(i.title)}</div>
+      <div class="right">${priChip(i.priority)} ${statusChip(i.status)}</div></div>`).join("") || empty("Not linked to an incident")}
+  </div>`);
+}
+const iocToggle = (id) => act(() => post(`/api/iocs/${id}/toggle`), r => `IOC ${r.active ? "activated" : "deactivated"}`);
+const iocSighting = (id) => act(() => post(`/api/iocs/${id}/sightings`, {}), "Sighting recorded");
+const deleteSuppression = (id) => act(() => api(`/api/suppressions/${id}`, { method:"DELETE" }), "Suppression removed");
+function addSuppression(ev, ruleId) {
+  ev.preventDefault();
+  act(() => post("/api/suppressions", { ruleId, reason:$("supReason").value, hours:+$("supHours").value }),
+    "Suppression added — simulator will now skip this rule's alert");
+  return false;
+}
+function addRuleVersion(ev, id) {
+  ev.preventDefault();
+  act(() => post(`/api/rules/${id}/versions`, { queryLogic:$("rvLogic").value, changeReason:$("rvReason").value }),
+    r => `Rule version v${r.version} published`);
+  return false;
+}
+const logSourceStatus = (id, status) => act(() => post(`/api/log-sources/${id}/status`, { status }), `Log source → ${status}`);
+function ingestEvent(ev) {
+  ev.preventDefault();
+  act(() => post("/api/events", { logSourceId:+$("evSource").value, eventType:$("evType").value,
+    message:$("evMessage").value, severityId:+$("evSeverity").value }),
+    r => r.wasInserted ? "Event ingested" : "Duplicate event ignored (idempotent)");
+  return false;
+}
+function createIncident(ev) {
+  ev.preventDefault();
+  act(() => post("/api/incidents", { title:$("incTitle").value, priority:$("incPriority").value,
+    category:$("incCategory").value, severityId:3 }), r => `Incident ${r.number || "#"+r.incidentId} created`);
+  return false;
+}
+function createFromSelected(ev) {
+  ev.preventDefault();
+  const ids = [...document.querySelectorAll(".alert-pick:checked")].map(x => +x.value);
+  if (!ids.length) { toast("Select at least one alert first", true); return false; }
+  act(() => post("/api/incidents/from-alerts", { alertIds:ids,
+    title:$("escTitle").value || "Incident escalated from console",
+    priority:$("escPriority").value, category:$("escCategory").value, severityId:4 }),
+    r => `Incident #${r.incidentId} created from ${ids.length} alert(s)`);
+  return false;
+}
+const actionStatus = (id, status) => act(() => post(`/api/response-actions/${id}/status`, { status }), `Action → ${status}`);
+const legalHold = (id) => act(() => post(`/api/evidence/${id}/legal-hold`, {}),
+  r => r.legalHold ? "Legal hold placed" : "Legal hold released");
+function saveSla(ev, priority) {
+  ev.preventDefault();
+  act(() => api(`/api/policies/sla/${priority}`, { method:"PUT", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({ responseMinutes:+$(`sla-r-${priority}`).value,
+      containmentMinutes:+$(`sla-c-${priority}`).value, resolutionMinutes:+$(`sla-res-${priority}`).value }) }),
+    r => r.note || `SLA ${priority} saved`);
+  return false;
+}
+function saveRetention(ev, dataClass) {
+  ev.preventDefault();
+  act(() => api(`/api/policies/retention/${dataClass}`, { method:"PUT", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({ hotDays:+$(`ret-hot-${dataClass}`).value, archiveDays:+$(`ret-arc-${dataClass}`).value }) }),
+    r => r.note || "Retention saved");
   return false;
 }
 
