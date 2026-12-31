@@ -54,9 +54,9 @@
   .strip { display:flex; flex-wrap:wrap; gap:6px 20px; padding:10px 16px; margin-bottom:16px;
     background:#0a0f16; border:1px solid #22304a; border-radius:10px;
     font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--muted); }
-  .strip b { color:var(--text); } .strip .ok { color:#6fce9c; font-weight:700; }
+  .strip b { color:var(--text); } .strip .ok { color:#6fce9c; font-weight:700; } .strip .bad { color:#f0a3a3; font-weight:700; }
   /* KPI tiles with micro-viz */
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:12px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr)); gap:12px; margin-bottom:16px; }
   .kpi { padding:16px 18px 14px; border-radius:12px; background:var(--panel);
     border:1px solid var(--border); box-shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.22); }
   .kpi .l { font-size:10.5px; letter-spacing:.18em; text-transform:uppercase; color:var(--faint); }
@@ -71,7 +71,7 @@
   .bars span { width:9px; border-radius:2px 2px 0 0; background:var(--accent); }
   .hash { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--faint); overflow-wrap:anywhere; }
   /* Panels: hand-crafted dialects, one title scale */
-  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:16px; align-items:start; }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr)); gap:16px; align-items:start; }
   .card { padding:18px 20px; background:var(--panel); border:1px solid var(--border);
     border-radius:14px; box-shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.2); }
   .card.wide { grid-column:1/-1; }
@@ -124,10 +124,10 @@
   button.btn:hover { filter:brightness(1.12); }
   button.btn.secondary { background:#33415c; }
   button.btn.ghost { background:transparent; color:#bcd2ee; border-color:rgba(255,255,255,.22); box-shadow:none; }
-  button.btn.small { padding:6px 12px; min-height:36px; font-size:12px; }
+  button.btn.small { padding:6px 12px; min-height:44px; font-size:12px; }
   select, input[type=text] { background:#0b1c33; color:#e6f0ff; border:1px solid rgba(255,255,255,.2);
     border-radius:8px; padding:7px 9px; font-size:16px; margin-top:5px; max-width:100%; }
-  select { font-size:13px; min-height:36px; }
+  select { font-size:16px; min-height:44px; }
   /* Severity / MITRE bars */
   .bar-row { display:grid; grid-template-columns:92px 1fr 34px; gap:10px; align-items:center;
     padding:7px 0; font-size:12.5px; }
@@ -216,8 +216,10 @@ function statusClass(s) {
 const chip = (text, cls) => `<span class="chip ${cls}">${esc(String(text).replaceAll("_"," "))}</span>`;
 const sevChip = (s, extra="") => chip(s + extra, sevClass(s));
 const statusChip = (s) => chip(s, statusClass(s));
-const priChip = (p) => chip(p, "pri-" + String(p).toLowerCase());
-const fmtDate = (v) => v ? new Date(v).toLocaleString([], {dateStyle:"medium", timeStyle:"short"}) : "—";
+const priChip = (p) => { const v = String(p || "").toUpperCase();
+  return chip(v || "—", ["P1","P2","P3","P4"].includes(v) ? "pri-" + v.toLowerCase() : "st-off"); };
+const fmtDate = (v) => { if (!v) return "—"; const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString([], {dateStyle:"medium", timeStyle:"short"}); };
 function toast(msg, isError=false) { const t=$("toast"); t.textContent=msg;
   t.className = "show" + (isError ? " error" : "");
   setTimeout(() => t.classList.remove("show"), 3600); }
@@ -238,12 +240,16 @@ const TABS = [
 let currentTab = "overview";
 let dash = null;
 let usersCache = [];
+let alertsCache = [];
+let retentionCache = [];
+let chainState = null; // null=unknown, true=intact, false=broken (from /api/audit/verify)
+let viewToken = 0;
 
 function renderNav() {
   $("nav").innerHTML = TABS.map(([id,label]) => {
     const count = id==="alerts" && dash ? dash.openAlerts
       : id==="incidents" && dash ? dash.openIncidents : null;
-    return `<button class="${id===currentTab?"active":""}" aria-current="${id===currentTab}"
+    return `<button class="${id===currentTab?"active":""}"${id===currentTab?' aria-current="page"':""}
       onclick="showTab('${id}')">${label}${count!==null?` <span class="count">${count}</span>`:""}</button>`;
   }).join("");
 }
@@ -251,7 +257,8 @@ function renderStrip() {
   if (!dash) return;
   const head = dash.auditHead ? String(dash.auditHead).slice(0,18) + "…" : "—";
   $("strip").innerHTML =
-    `<span>chain <span class="ok">INTACT</span> · <b>${dash.auditEntries}</b> entries</span>` +
+    `<span>chain ${chainState === true ? '<span class="ok">INTACT</span>'
+      : chainState === false ? '<span class="bad">BROKEN</span>' : '<span>UNVERIFIED</span>'} · <b>${dash.auditEntries}</b> entries</span>` +
     `<span>ingestion <b>${Math.round(dash.eps)} EPS</b></span>` +
     `<span>open <b>P1 ${dash.p1Incidents} · P2 ${dash.p2Incidents}</b></span>` +
     `<span>sources <b>${dash.sourcesHealthy}/${dash.sourcesTotal} healthy</b></span>` +
@@ -264,15 +271,22 @@ async function refreshChrome() {
   b.textContent = health.database === "sqlserver" ? "● SQL Server connected · SIEM_DB" : "● Demo data (DB offline)";
   b.classList.toggle("demo", health.database !== "sqlserver");
   dash = await api("/api/dashboard");
+  try { const v = await post("/api/audit/verify"); chainState = !!v.intact; }
+  catch { chainState = null; }
   renderNav(); renderStrip();
 }
 async function showTab(tab) {
+  const token = ++viewToken;
   currentTab = tab; renderNav();
   $("view").innerHTML = `<div class="loading">Loading ${esc(tab)}…</div>`;
+  refreshChrome().catch(() => {}); // chrome must not block the view
   try {
-    await refreshChrome();
     await VIEWS[tab]();
+    // Views write innerHTML directly; if superseded mid-flight, re-render
+    // the current tab so a stale view never wins the race.
+    if (token !== viewToken) { showTab(currentTab); return; }
   } catch (e) {
+    if (token !== viewToken) return;
     $("view").innerHTML = `<div class="card"><div class="error-box">Could not load ${esc(tab)}: ${esc(e.message)}</div></div>`;
   }
 }
@@ -292,7 +306,7 @@ function alertRow(a, withActions=true) {
       <select aria-label="Assign alert" onchange="alertAssign(${a.id}, this.value)">
         <option value="">Assign…</option>${userOptions(a.assignedToUserId)}
       </select>
-      <button class="btn small secondary" onclick="escalate(${a.id}, '${esc(a.title).replaceAll("'","")}')">Escalate to incident</button>
+      <button class="btn small secondary" onclick="escalate(${a.id})">Escalate to incident</button>
       <button class="btn small ghost" onclick="alertStatus(${a.id},'triaged')">Acknowledge</button>
       <button class="btn small ghost" onclick="alertDetail(${a.id})">Detail</button>
     </div>` : ""}
@@ -385,7 +399,7 @@ const VIEWS = {
         <div class="sub">P1 ${dash.p1Incidents} · P2 ${dash.p2Incidents}</div><div class="dots">${priDots}</div></div>
       <div class="kpi"><div class="l">Ingestion rate</div><div class="n">${Math.round(dash.eps)} EPS</div>
         <div class="sub">${dash.sourcesHealthy}/${dash.sourcesTotal} log sources healthy</div><div class="bars">${epsBars}</div></div>
-      <div class="kpi"><div class="l">Audit chain</div><div class="n">VERIFIED</div>
+      <div class="kpi"><div class="l">Audit chain</div><div class="n">${chainState === true ? "VERIFIED" : chainState === false ? "BROKEN" : "UNVERIFIED"}</div>
         <div class="sub">${dash.auditEntries} hash-linked entries</div>
         <div class="hash">head ${esc(dash.auditHead ? String(dash.auditHead).slice(0,24)+"…" : "—")}</div></div>
     </div>
@@ -415,7 +429,7 @@ const VIEWS = {
   },
   async alerts() {
     const [list, rbac] = await Promise.all([apiList("/api/alerts","alerts"), api("/api/rbac")]);
-    usersCache = rbac.users;
+    usersCache = rbac.users; alertsCache = list.rows;
     $("view").innerHTML = `<section class="card card-alerts"><h2><span class="no">01</span> Alerts queue</h2>
       <div class="hint">Fingerprint-deduplicated by usp_CreateAlert; acknowledge, assign, escalate or close with disposition. Tick several alerts to create one incident.</div>
       ${toolbar("alerts",["new","triaged","escalated","closed_true_positive","closed_false_positive","closed_benign"],SEV)}
@@ -570,7 +584,7 @@ const VIEWS = {
       </section></div>`;
   },
   async audit() {
-    const [list, outbox] = await Promise.all([apiList("/api/audit","audit"), apiList("/api/outbox","audit")]);
+    const [list, outbox] = await Promise.all([apiList("/api/audit","audit"), apiList("/api/outbox","outbox")]);
     $("view").innerHTML = `<div class="cols">
       <section class="card card-ledger"><h2><span class="no">10</span> Audit chain</h2>
         <div class="hint">Append-only, SHA2-256 hash-chained; UPDATE/DELETE denied to the app role.</div>
@@ -589,10 +603,12 @@ const VIEWS = {
           <div class="code">${esc(o.payload)}</div></div>
           <div class="right">${statusChip(o.status)}<br>
           ${o.status!=="sent" ? `<button class="btn small ghost" style="margin-top:7px" onclick="outboxRetry(${o.id})">Retry</button>` : ""}</div></div>`).join("") || empty("Outbox empty")}
+        ${pager("outbox", outbox.total)}
       </section></div>`;
   },
   async system() {
     const [s, policies] = await Promise.all([api("/api/system"), api("/api/policies")]);
+    retentionCache = policies.retention || [];
     $("view").innerHTML = `<div class="cols">
       <section class="card"><h2><span class="no">12</span> Schema</h2>
         <div class="hint">Live object counts from sys.* in schema siem.</div>
@@ -616,12 +632,12 @@ const VIEWS = {
             <input type="number" min="1" value="${p.containmentMinutes}" aria-label="Containment minutes" id="sla-c-${p.priority}" style="width:90px">
             <input type="number" min="1" value="${p.resolutionMinutes}" aria-label="Resolution minutes" id="sla-res-${p.priority}" style="width:90px">
             <button class="btn small ghost" type="submit">Save</button></div></div></form>`).join("")}
-        ${policies.retention.map(r => `<form class="row" onsubmit="return saveRetention(event,'${esc(r.dataClass)}')">
+        ${policies.retention.map((r, ri) => `<form class="row" onsubmit="return saveRetention(event,${ri})">
           <div class="grow"><b>${esc(r.dataClass)}</b>
           <div class="muted">hot / archive days · ${esc(r.legalBasis || "")}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px">
-            <input type="number" min="1" value="${r.hotDays}" aria-label="Hot days" id="ret-hot-${esc(r.dataClass)}" style="width:90px">
-            <input type="number" min="1" value="${r.archiveDays}" aria-label="Archive days" id="ret-arc-${esc(r.dataClass)}" style="width:90px">
+            <input type="number" min="1" value="${r.hotDays}" aria-label="Hot days" id="ret-hot-${ri}" style="width:90px">
+            <input type="number" min="1" value="${r.archiveDays}" aria-label="Archive days" id="ret-arc-${ri}" style="width:90px">
             <button class="btn small ghost" type="submit">Save</button></div></div></form>`).join("")}
         <div class="muted" style="margin-top:8px">Severity levels: ${policies.severityLevels.map(x=>esc(x.code)).join(" · ")}</div>
         ${(s.mttr||[]).map(m => `<div class="row"><div class="grow"><b>MTTR ${esc(m.priority)}</b>
@@ -660,9 +676,11 @@ const VIEWS = {
 
 /* -------------------------------------------------------------- actions */
 async function act(fn, okMsg) {
-  try { const r = await fn(); toast(typeof okMsg === "function" ? okMsg(r) : okMsg); }
-  catch (e) { toast(e.message, true); }
-  showTab(currentTab);
+  try {
+    const r = await fn();
+    toast(typeof okMsg === "function" ? okMsg(r) : okMsg);
+    showTab(currentTab); // rerender only on success; keep form state on error
+  } catch (e) { toast(e.message, true); }
 }
 const simulate = (scenario) => act(() => post("/api/simulate", { scenario }),
   r => r.suppressed ? (r.message || "Alert suppressed") : r.deduplicated ? "Detection: existing alert deduplicated (occurrence +1)" : "Detection: new alert created");
@@ -685,8 +703,11 @@ function incidentTransition(id, status) {
   }
   act(() => post(`/api/incidents/${id}/transition`, { status, rootCause }), `Incident #${id} → ${status}`);
 }
-const escalate = (alertId, title) => act(() =>
-  post("/api/incidents/from-alerts", { alertIds:[alertId], title, category:"other", priority:"p2", severityId:4 }),
+const escalate = (alertId) => act(() => {
+  const cached = alertsCache.find(a => a.id === alertId) || (dash && (dash.alerts||[]).find(a => a.id === alertId));
+  const title = cached ? cached.title : "Incident escalated from alert #" + alertId;
+  return post("/api/incidents/from-alerts", { alertIds:[alertId], title, category:"other", priority:"p2", severityId:4 });
+},
   r => `Incident #${r.incidentId} created from alert #${alertId}`);
 const ruleToggle = (id) => act(() => post(`/api/rules/${id}/toggle`),
   r => `Rule #${id} ${r.enabled ? "enabled" : "disabled"}`);
@@ -976,10 +997,12 @@ function saveSla(ev, priority) {
     r => r.note || `SLA ${priority} saved`);
   return false;
 }
-function saveRetention(ev, dataClass) {
+function saveRetention(ev, idx) {
   ev.preventDefault();
-  act(() => api(`/api/policies/retention/${dataClass}`, { method:"PUT", headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({ hotDays:+$(`ret-hot-${dataClass}`).value, archiveDays:+$(`ret-arc-${dataClass}`).value }) }),
+  const row = retentionCache[idx]; if (!row) { toast("Retention policy not found", true); return false; }
+  const dataClass = row.dataClass;
+  act(() => api(`/api/policies/retention/${encodeURIComponent(dataClass)}`, { method:"PUT", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({ hotDays:+$(`ret-hot-${idx}`).value, archiveDays:+$(`ret-arc-${idx}`).value }) }),
     r => r.note || "Retention saved");
   return false;
 }
