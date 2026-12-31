@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SIEM Incident Management Console</title>
 <style>
+  /* DESIGN SYSTEM (impeccable skill, SOC category):
+     Plan: masthead / KPI strip / simulator / alerts+incidents / events+assets.
+     Critique stripped: identical SaaS cards, gradient hero, uniform radii.
+     Palette: slate neutrals, one steel-blue accent, semantic severity only.
+     Type: Fraunces display, Inter body, JetBrains Mono data.
+     Spacing scale 8/12/16/22/28, radii 6/12/14/18 asymmetric per component. */
+  :root{ --bg:#0d1219; --panel:#141c28; --border:#232f42; --accent:#5b8cc9;
+    --text:#e8eef7; --muted:#9fb0c6; --crit:#e06868; --high:#e08a4c;
+    --med:#d9a441; --low:#6f9fd8; --ok:#4aaf78; }
   /* Hand-crafted component system: each panel has its own character,
      united by one palette and type scale. */
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
