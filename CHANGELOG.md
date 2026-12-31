@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.0 — 2026-12-31
+
+- Local console at complete Space parity on the real `SIEM_DB` schema
+  (57 API routes, 10 tabs): alerts, incidents dossier, ingestion simulator
+  with suppression enforcement, assets, rules/MITRE, IOCs, RBAC, audit
+  chain, system catalog. Supervisor shown as Sir Shahzaib Mushtaq Shah.
+- Depth audit fixes: alert/incident close-reopen, localhost-only bind,
+  reserved-word alias (`rule`), OUTPUT-with-triggers mutation queries,
+  TVP (`AlertIdList`) grant, RLS catalog visibility (`VIEW DEFINITION`),
+  evidence-custody immutability, frontend tab race/XSS, real audit-chain
+  verification state, overview first-load race.
+- `database/sql-server/06-upgrade-2026-12-31.sql`: idempotent patch for
+  existing installs. Scripts guard against running in the wrong database.
+- COMPLETE-SETUP-GUIDE.md: all setup paths (Docker, Windows SSMS, demo),
+  prerequisites, configuration reference, verification checklist,
+  screenshots/diagrams, step-by-step troubleshooting, references.
+- Verified live on the owner's SQL Server 2025: 41 tables, RLS policies 3,
+  audit chain intact, all console tabs loading from `SIEM_DB`.
+
 ## 1.1.0 — 2026-12-31
 
 - Complete local setup (`local/`): Docker Compose runs SQL Server 2022, installs
@@ -17,7 +36,7 @@
   83 CHECK constraints, 25 triggers, 7 stored procedures, 5 views, 77 indexes.
 - Live-verified end to end on Microsoft SQL Server 2025: database creation, schema, seed,
   tests, queries and optional advanced file all exited successfully; test suite reported
-  ALL TESTS PASSED (23 checks, 12 negative cases refused by the database).
+  ALL TESTS PASSED (24 checks, 12 negative cases refused by the database).
 - Depth testing found and fixed 17 defects before finalisation, including 19 foreign-key
   columns without leading indexes (now 65/65 coverage), index key-length limits, multiple
   cascade paths, trigger self-update recursion and a stale-variable ingestion bug.
