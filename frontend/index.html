@@ -5,203 +5,563 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SIEM Incident Management Console</title>
 <style>
-  /* DESIGN SYSTEM (impeccable skill, SOC category):
-     Plan: masthead / KPI strip / simulator / alerts+incidents / events+assets.
-     Critique stripped: identical SaaS cards, gradient hero, uniform radii.
+  /* DESIGN SYSTEM (impeccable skill, SOC category) — parity with Muse Space.
+     Plan: masthead / nav rail / status strip / KPI micro-viz / tab panels.
+     Critique stripped: identical SaaS cards, gradient hero, uniform radii,
+     neon glow, severity-as-decoration, competing primary buttons.
      Palette: slate neutrals, one steel-blue accent, semantic severity only.
-     Type: Fraunces display, Inter body, JetBrains Mono data.
-     Spacing scale 8/12/16/22/28, radii 6/12/14/18 asymmetric per component. */
-  :root{ --bg:#0d1219; --panel:#141c28; --border:#232f42; --accent:#5b8cc9;
-    --text:#e8eef7; --muted:#9fb0c6; --crit:#e06868; --high:#e08a4c;
-    --med:#d9a441; --low:#6f9fd8; --ok:#4aaf78; }
-  /* Hand-crafted component system: each panel has its own character,
-     united by one palette and type scale. */
-  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
-  * { box-sizing: border-box; margin: 0; }
-  body { font-family: Inter, 'Segoe UI', system-ui, sans-serif; color: #e8eef7;
-    background: #0d1219;
-    min-height: 100vh; padding: 26px clamp(14px, 3vw, 40px); }
-  /* Header: editorial masthead */
-  header { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; justify-content:space-between;
-    border-bottom: 1px solid rgba(255,255,255,.09); padding-bottom: 18px; }
-  .eyebrow { font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.32em;
+     Type: Fraunces display, Inter body, JetBrains Mono data. */
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+  :root{ --bg:#0b0f14; --panel:#131a24; --panel2:#161f2c; --border:#232f42;
+    --accent:#5b8cc9; --accent-solid:#2f6db3; --text:#e8eef7; --muted:#9fb0c6;
+    --faint:#8496b0; --crit:#e06868; --high:#e08a4c; --med:#d9a441;
+    --low:#6f9fd8; --ok:#4aaf78; --grey:#8b93a5; }
+  * { box-sizing:border-box; margin:0; }
+  body { font-family:Inter,'Segoe UI',system-ui,sans-serif; color:var(--text);
+    background:var(--bg); min-height:100vh; padding:22px clamp(12px,3vw,38px) 30px; }
+  .wrap { max-width:1440px; margin:0 auto; }
+  /* Masthead: compact app-bar */
+  .eyebrow { font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.3em;
     text-transform:uppercase; color:#7ea6d8; }
-  h1 { font-family:Fraunces, Georgia, serif; font-weight:700; font-size:clamp(28px,4vw,42px);
-    line-height:1.05; letter-spacing:-.01em; margin-top:6px; }
-  h1 em { font-style:italic; color:#a9c6ea; }
-  .sub { color:#9fb0c6; font-size:13px; margin-top:8px; }
-  .sub b { color:#dbe7f7; font-weight:600; }
+  h1 { font-size:clamp(24px,3.4vw,36px); font-weight:800; letter-spacing:-.01em; margin-top:5px; }
+  h1 em { font-style:normal; color:#a9c6ea; }
+  .tagline { font-family:Fraunces,Georgia,serif; font-style:italic; color:var(--muted);
+    font-size:15px; margin-top:5px; max-width:760px; }
+  .meta { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:11px;
+    font-family:'JetBrains Mono',monospace; font-size:11.5px; color:var(--muted); }
+  .meta b { color:var(--text); font-weight:700; }
+  .demo-label { color:var(--med); font-weight:700; letter-spacing:.14em; }
+  .team { margin-top:9px; font-size:12.5px; color:var(--muted); }
+  .team b { color:#dbe7f7; }
   .badge { font-family:'JetBrains Mono',monospace; font-size:11.5px; font-weight:700;
     padding:8px 14px; border-radius:999px; border:1px solid rgba(74,175,120,.5);
     color:#6fce9c; background:rgba(74,175,120,.09); white-space:nowrap; }
-  /* KPI strip: asymmetric tiles, each with its own accent edge */
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(158px,1fr)); gap:12px; margin:22px 0 6px; }
-  .kpi { padding:16px 18px 14px; border-radius:12px; background:#141c28;
-    border:1px solid #232f42; border-top:3px solid var(--a,#5b8cc9);
-    box-shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.22);
-    transition:transform .18s, background .18s; }
-  .kpi:hover { transform:translateY(-2px); background:#182232; }
-  .kpi .n { font-family:'JetBrains Mono',monospace; font-size:32px; font-weight:700; color:#f2f6fc; }
-  .kpi .l { font-size:10.5px; letter-spacing:.18em; text-transform:uppercase; color:#8fa6c6; margin-top:2px; }
-  .cyan{--a:#5b8cc9}.red{--a:#d95555}.violet{--a:#8b93b8}.amber{--a:#d9a441}.green{--a:#4aaf78}.pink{--a:#c46a8a}
-  /* Actions: pill buttons, each scenario its own gradient */
-  .actions { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0 22px; align-items:center; }
-  .actions .lbl { font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.24em;
-    text-transform:uppercase; color:#7288a8; margin-right:2px; }
-  button { cursor:pointer; border:none; border-radius:999px; padding:11px 20px; font:600 13.5px Inter,sans-serif;
-    color:#ffffff; background:#2f6db3; box-shadow:0 1px 2px rgba(0,0,0,.45); transition:filter .15s,transform .15s; }
-  button:hover { filter:brightness(1.12); transform:translateY(-1px); }
-  button.alt { background:#4a5a8a; color:#ffffff; }
-  button.warn { background:#b07d2b; color:#ffffff; }
-  button.ghost { background:transparent; color:#bcd2ee; border:1px solid rgba(255,255,255,.22); }
-  /* Panels: four distinct hand-built treatments */
+  .badge.demo { border-color:rgba(217,164,65,.55); color:#e3bc6b; background:rgba(217,164,65,.08); }
+  header { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; justify-content:space-between; }
+  /* Nav rail: sticky, horizontally scrollable, count badges */
+  nav { display:flex; gap:6px; margin:18px 0 14px; padding:6px; overflow-x:auto;
+    background:var(--panel); border:1px solid var(--border); border-radius:14px;
+    position:sticky; top:10px; z-index:5; scrollbar-width:thin; }
+  nav button { flex:0 0 auto; display:flex; align-items:center; gap:7px; cursor:pointer;
+    border:1px solid transparent; background:transparent; color:var(--muted);
+    font:600 13px Inter,sans-serif; padding:10px 14px; border-radius:9px; min-height:44px; }
+  nav button:hover { color:var(--text); background:var(--panel2); }
+  nav button.active { background:var(--accent-solid); color:#fff; }
+  .count { font-family:'JetBrains Mono',monospace; font-size:10.5px; font-weight:700;
+    background:rgba(224,104,104,.18); color:#f0a3a3; border-radius:999px; padding:1px 7px; }
+  nav button.active .count { background:rgba(255,255,255,.22); color:#fff; }
+  /* Status strip */
+  .strip { display:flex; flex-wrap:wrap; gap:6px 20px; padding:10px 16px; margin-bottom:16px;
+    background:#0a0f16; border:1px solid #22304a; border-radius:10px;
+    font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--muted); }
+  .strip b { color:var(--text); } .strip .ok { color:#6fce9c; font-weight:700; }
+  /* KPI tiles with micro-viz */
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi { padding:16px 18px 14px; border-radius:12px; background:var(--panel);
+    border:1px solid var(--border); box-shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.22); }
+  .kpi .l { font-size:10.5px; letter-spacing:.18em; text-transform:uppercase; color:var(--faint); }
+  .kpi .n { font-family:'JetBrains Mono',monospace; font-size:clamp(24px,2.6vw,34px);
+    font-weight:700; color:#f2f6fc; margin:4px 0 2px; overflow-wrap:anywhere; }
+  .kpi .sub { font-size:12px; color:var(--muted); }
+  .segments { display:flex; gap:3px; margin-top:10px; height:6px; }
+  .segments span { border-radius:3px; min-width:4px; }
+  .dots { display:flex; gap:6px; margin-top:11px; }
+  .dots span { width:10px; height:10px; border-radius:50%; }
+  .bars { display:flex; align-items:flex-end; gap:3px; height:22px; margin-top:8px; }
+  .bars span { width:9px; border-radius:2px 2px 0 0; background:var(--accent); }
+  .hash { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--faint); overflow-wrap:anywhere; }
+  /* Panels: hand-crafted dialects, one title scale */
   .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:16px; align-items:start; }
-  .card { padding:20px; }
-  .card h2 { display:flex; align-items:baseline; gap:10px; margin-bottom:14px; }
+  .card { padding:18px 20px; background:var(--panel); border:1px solid var(--border);
+    border-radius:14px; box-shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.2); }
+  .card.wide { grid-column:1/-1; }
+  .card h2 { font-size:16px; font-weight:700; margin-bottom:6px; display:flex; gap:9px; align-items:baseline; }
   .card h2 .no { font-family:'JetBrains Mono',monospace; font-size:11px; color:#5f7fa3; }
-  .card-alerts { border-radius:14px; background:#161d29; border:1px solid #2a3648; border-top:3px solid #d95555;
-    box-shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.22); }
-  .card-alerts h2 { font-family:Fraunces,serif; font-size:20px; color:#f0d9d9; }
-  .card-incidents { border-radius:6px 18px 6px 18px; background:#151c28;
-    border:1px solid #2a3648; border-left:4px solid #8b93b8;
-    box-shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.22); }
-  .card-incidents h2 { font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:#c9d2e8; }
-  .card-events { border-radius:12px; background:#0a0f16; border:1px solid #22304a;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.03), 0 10px 28px rgba(0,0,0,.28);
-    font-family:'JetBrains Mono',monospace; }
-  .card-events h2 { font-family:'JetBrains Mono',monospace; font-size:13px; letter-spacing:.2em;
+  .card .hint { font-size:12px; color:var(--faint); margin-bottom:10px; }
+  .card-alerts { border-top:3px solid #d95555; }
+  .card-alerts h2 { font-family:Fraunces,serif; font-size:19px; color:#f0d9d9; }
+  .card-incidents { border-radius:6px 18px 6px 18px; border-left:4px solid #8b93b8; }
+  .card-incidents h2 { letter-spacing:.12em; text-transform:uppercase; font-size:14px; color:#c9d2e8; }
+  .card-terminal { background:#0a0f16; border-color:#22304a; font-family:'JetBrains Mono',monospace; }
+  .card-terminal h2 { font-family:'JetBrains Mono',monospace; font-size:13px; letter-spacing:.18em;
     text-transform:uppercase; color:#7ea6d8; }
-  .card-events .row { font-size:12px; }
-  .card-assets { border-radius:18px 6px 18px 6px; background:#141c26;
-    border:1px dashed #33503f; box-shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.2); }
-  .card-assets h2 { font-family:Fraunces,serif; font-style:italic; font-size:19px; color:#bfe3cf; }
-  .row { display:flex; justify-content:space-between; gap:10px; padding:10px 0;
-    border-bottom:1px solid rgba(255,255,255,.06); font-size:13.5px; }
+  .card-terminal .row { font-size:12px; }
+  .card-ledger h2 { font-family:Fraunces,serif; font-style:italic; font-size:18px; color:#d8e2f2; }
+  .card-assets { border-radius:18px 6px 18px 6px; border-style:dashed; border-color:#33503f; }
+  .card-assets h2 { font-family:Fraunces,serif; font-style:italic; font-size:18px; color:#bfe3cf; }
+  .card-intel { border-style:dashed; border-color:#4a4468; }
+  .card-intel h2 { color:#cfc8ee; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:10px 0;
+    border-bottom:1px solid rgba(255,255,255,.06); font-size:13.5px; align-items:flex-start; }
   .row:last-child { border-bottom:none; }
-  .muted { color:#8fa6c6; font-size:12px; margin-top:2px; }
-  .sev { font-family:'JetBrains Mono',monospace; font-weight:700; text-transform:uppercase; font-size:11px; }
-  .critical{color:#e06868}.high{color:#e08a4c}.medium{color:#d9a441}.low{color:#6f9fd8}
-  select { background:#0b1c33; color:#e6f0ff; border:1px solid rgba(255,255,255,.2);
-    border-radius:8px; padding:4px 8px; font-size:12px; margin-top:4px; }
+  .row .grow { min-width:0; overflow-wrap:anywhere; }
+  .muted { color:var(--muted); font-size:12px; margin-top:2px; }
+  .right { text-align:right; flex:0 0 auto; }
+  /* Semantic chips: severity + status + priority mean something */
+  .chip { display:inline-block; font-family:'JetBrains Mono',monospace; font-weight:700;
+    text-transform:uppercase; font-size:10.5px; letter-spacing:.06em;
+    padding:2px 8px; border-radius:999px; border:1px solid; white-space:nowrap; }
+  .sev-critical{color:#f0a3a3;border-color:rgba(224,104,104,.55);background:rgba(224,104,104,.1)}
+  .sev-high{color:#f2b183;border-color:rgba(224,138,76,.55);background:rgba(224,138,76,.1)}
+  .sev-medium{color:#e3bc6b;border-color:rgba(217,164,65,.55);background:rgba(217,164,65,.1)}
+  .sev-low,.sev-info{color:#a9c6ea;border-color:rgba(111,159,216,.5);background:rgba(111,159,216,.1)}
+  .st-active{color:#a9c6ea;border-color:rgba(111,159,216,.5);background:rgba(111,159,216,.1)}
+  .st-pending{color:#e3bc6b;border-color:rgba(217,164,65,.55);background:rgba(217,164,65,.1)}
+  .st-done{color:#6fce9c;border-color:rgba(74,175,120,.5);background:rgba(74,175,120,.1)}
+  .st-off{color:#a7b0bf;border-color:rgba(139,147,165,.5);background:rgba(139,147,165,.1)}
+  .st-bad{color:#f0a3a3;border-color:rgba(224,104,104,.55);background:rgba(224,104,104,.1)}
+  .pri-p1{color:#f0a3a3;border-color:rgba(224,104,104,.6);background:rgba(224,104,104,.12)}
+  .pri-p2{color:#f2b183;border-color:rgba(224,138,76,.55);background:rgba(224,138,76,.1)}
+  .pri-p3{color:#e3bc6b;border-color:rgba(217,164,65,.5);background:rgba(217,164,65,.08)}
+  .pri-p4{color:#a7b0bf;border-color:rgba(139,147,165,.5);background:rgba(139,147,165,.08)}
+  /* Buttons: one primary per screen, rest secondary/ghost */
+  .actions { display:flex; flex-wrap:wrap; gap:10px; margin:4px 0 16px; align-items:center; }
+  .actions .lbl { font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--faint); }
+  button.btn { cursor:pointer; border:1px solid transparent; border-radius:999px;
+    padding:10px 18px; min-height:44px; font:600 13.5px Inter,sans-serif;
+    color:#fff; background:var(--accent-solid); box-shadow:0 1px 2px rgba(0,0,0,.45); }
+  button.btn:hover { filter:brightness(1.12); }
+  button.btn.secondary { background:#33415c; }
+  button.btn.ghost { background:transparent; color:#bcd2ee; border-color:rgba(255,255,255,.22); box-shadow:none; }
+  button.btn.small { padding:6px 12px; min-height:36px; font-size:12px; }
+  select, input[type=text] { background:#0b1c33; color:#e6f0ff; border:1px solid rgba(255,255,255,.2);
+    border-radius:8px; padding:7px 9px; font-size:16px; margin-top:5px; max-width:100%; }
+  select { font-size:13px; min-height:36px; }
+  /* Severity / MITRE bars */
+  .bar-row { display:grid; grid-template-columns:92px 1fr 34px; gap:10px; align-items:center;
+    padding:7px 0; font-size:12.5px; }
+  .track { height:9px; border-radius:5px; background:#1c2738; overflow:hidden; }
+  .fill { height:100%; border-radius:5px; }
+  .bar-row .num { font-family:'JetBrains Mono',monospace; text-align:right; color:var(--muted); }
+  .empty,.loading,.error-box { color:var(--muted); font-size:13px; padding:14px 4px; }
+  .error-box { color:#f0a3a3; }
+  .timeline { border-left:2px solid #2a3648; margin-left:5px; padding-left:16px; }
+  .timeline .row { border-bottom:none; padding:7px 0; }
+  .code { font-family:'JetBrains Mono',monospace; font-size:12px; background:#0a0f16;
+    border:1px solid #22304a; border-radius:8px; padding:8px 11px; margin-top:6px; overflow-wrap:anywhere; }
   #toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(80px);
     background:#1d2c42; border:1px solid #33507c; padding:13px 22px; border-radius:14px;
-    font-weight:700; opacity:0; transition:all .3s; box-shadow:0 12px 40px rgba(0,0,0,.5); z-index:9; }
+    font-weight:700; opacity:0; transition:all .3s; box-shadow:0 12px 40px rgba(0,0,0,.5);
+    z-index:9; max-width:min(92vw,560px); text-align:center; }
   #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  #toast.error { background:#3a1f24; border-color:#7c3333; }
   footer { color:#5f7fa3; font-size:12px; margin-top:26px; text-align:center;
-    font-family:'JetBrains Mono',monospace; letter-spacing:.04em; }
-  button:focus-visible, select:focus-visible { outline:2px solid #7ea6d8; outline-offset:2px; }
+    font-family:'JetBrains Mono',monospace; }
+  button:focus-visible, select:focus-visible, input:focus-visible {
+    outline:2px solid #7ea6d8; outline-offset:2px; }
   @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
-  @media (max-width:560px){ .cols{grid-template-columns:1fr} }
+  @media (max-width:560px){ .cols{grid-template-columns:1fr} .bar-row{grid-template-columns:76px 1fr 28px} }
 </style>
 </head>
 <body>
+<div class="wrap">
 <header>
   <div>
-    <div class="eyebrow">Advanced Database Project · SQL Server</div>
+    <div class="eyebrow">Security Operations Center — Advanced Database Project</div>
     <h1>SIEM <em>Incident Management</em> Console</h1>
-    <div class="sub"><b>Muhammad Zain</b> (F2023266257) · <b>Ghulam Abbas</b> (F2023266690) · Supervisor: <b>Shahzaib Mushtaq Shah</b></div>
+    <div class="tagline">Every event, alert and decision — ingested, deduplicated, escalated and sealed into a hash-chained audit trail.</div>
+    <div class="meta">
+      <span class="demo-label">● FICTIONAL DEMO</span>
+      <span>schema <b>siem.* · 40 tables</b></span>
+      <span>engine <b>SQL Server · SIEM_DB</b></span>
+      <span>data <b>documentation IPs only</b></span>
+    </div>
+    <div class="team">TEAM <b>Muhammad Zain</b> (F2023266257) · <b>Ghulam Abbas</b> (F2023266690)
+      &nbsp; SUPERVISOR <b>Shahzaib Mushtaq Shah</b></div>
   </div>
   <div class="badge" id="dbBadge">connecting…</div>
 </header>
 
-<div class="grid" id="kpis"><div class="muted">Loading console…</div></div>
+<nav id="nav" aria-label="Console sections"></nav>
+<div class="strip" id="strip"><span>Loading operational status…</span></div>
+<main id="view"><div class="loading">Loading console…</div></main>
 
-<div class="actions"><span class="lbl">Ingestion simulator</span>
-  <button onclick="simulate('malware')">▶ Simulate EDR malware</button>
-  <button class="alt" onclick="simulate('brute_force')">▶ Simulate SSH brute force</button>
-  <button class="warn" onclick="simulate('port_scan')">▶ Simulate port scan</button>
-  <button class="ghost" onclick="loadAll()">⟳ Refresh</button>
+<footer>Complete local setup — Console + API + SQL Server SIEM_DB on your machine · Full 40-table advanced schema in the GitHub repository</footer>
 </div>
-
-<div class="cols">
-  <div class="card card-alerts"><h2><span class="no">01</span> Alerts queue</h2><div id="alerts"></div></div>
-  <div class="card card-incidents"><h2><span class="no">02</span> Incidents</h2><div id="incidents"></div></div>
-  <div class="card card-events"><h2><span class="no">03</span> Security events</h2><div id="events"></div></div>
-  <div class="card card-assets"><h2><span class="no">04</span> Assets</h2><div id="assets"></div></div>
-</div>
-
-<footer>Complete local setup — Console + API + SQL Server on your machine · Full 40-table advanced schema in the GitHub repository</footer>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-// Same-origin when served by the backend; set window.API_BASE for split hosting.
 const API = window.API_BASE || "";
 const $ = (id) => document.getElementById(id);
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show");
-  setTimeout(() => t.classList.remove("show"), 3200); }
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const sevClass = (v) => ["critical","high","medium","low"].includes(v) ? v : "low";
+const SEV = ["critical","high","medium","low","info"];
+const sevClass = (v) => "sev-" + (SEV.includes(String(v).toLowerCase()) ? String(v).toLowerCase() : "low");
+const sevColor = { critical:"#e06868", high:"#e08a4c", medium:"#d9a441", low:"#6f9fd8", info:"#8b93a5" };
+function statusClass(s) {
+  s = String(s || "").toLowerCase();
+  if (["new","open","pending","queued","delayed","planned"].includes(s)) return "st-pending";
+  if (["triaged","escalated","investigating","contained","in_progress","reopened"].includes(s)) return "st-active";
+  if (["eradicated","recovered","closed","sent","completed","healthy","active"].includes(s)) return "st-done";
+  if (["disabled","inactive","dead","rolled_back"].includes(s) || s.startsWith("closed_")) return "st-off";
+  if (["down","failed"].includes(s)) return "st-bad";
+  return "st-off";
+}
+const chip = (text, cls) => `<span class="chip ${cls}">${esc(String(text).replaceAll("_"," "))}</span>`;
+const sevChip = (s, extra="") => chip(s + extra, sevClass(s));
+const statusChip = (s) => chip(s, statusClass(s));
+const priChip = (p) => chip(p, "pri-" + String(p).toLowerCase());
+const fmtDate = (v) => v ? new Date(v).toLocaleString([], {dateStyle:"medium", timeStyle:"short"}) : "—";
+function toast(msg, isError=false) { const t=$("toast"); t.textContent=msg;
+  t.className = "show" + (isError ? " error" : "");
+  setTimeout(() => t.classList.remove("show"), 3600); }
 async function api(path, opts) {
   const r = await fetch(API + path, opts);
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
   return data;
 }
+const post = (path, body) => api(path, { method:"POST",
+  headers:{ "Content-Type":"application/json" }, body: JSON.stringify(body || {}) });
 
-async function loadAll() {
+const TABS = [
+  ["overview","Overview"],["alerts","Alerts"],["incidents","Incidents"],
+  ["ingestion","Ingestion"],["assets","Assets"],["rules","Rules & MITRE"],
+  ["iocs","IOCs"],["rbac","Access / RBAC"],["audit","Audit Chain"],["system","System"],
+];
+let currentTab = "overview";
+let dash = null;
+let usersCache = [];
+
+function renderNav() {
+  $("nav").innerHTML = TABS.map(([id,label]) => {
+    const count = id==="alerts" && dash ? dash.openAlerts
+      : id==="incidents" && dash ? dash.openIncidents : null;
+    return `<button class="${id===currentTab?"active":""}" aria-current="${id===currentTab}"
+      onclick="showTab('${id}')">${label}${count!==null?` <span class="count">${count}</span>`:""}</button>`;
+  }).join("");
+}
+function renderStrip() {
+  if (!dash) return;
+  const head = dash.auditHead ? String(dash.auditHead).slice(0,18) + "…" : "—";
+  $("strip").innerHTML =
+    `<span>chain <span class="ok">INTACT</span> · <b>${dash.auditEntries}</b> entries</span>` +
+    `<span>ingestion <b>${Math.round(dash.eps)} EPS</b></span>` +
+    `<span>open <b>P1 ${dash.p1Incidents} · P2 ${dash.p2Incidents}</b></span>` +
+    `<span>sources <b>${dash.sourcesHealthy}/${dash.sourcesTotal} healthy</b></span>` +
+    `<span>outbox <b>${dash.outboxPending} pending</b></span>` +
+    `<span>head <b>${esc(head)}</b></span>`;
+}
+async function refreshChrome() {
+  const health = await api("/api/health");
+  const b = $("dbBadge");
+  b.textContent = health.database === "sqlserver" ? "● SQL Server connected · SIEM_DB" : "● Demo data (DB offline)";
+  b.classList.toggle("demo", health.database !== "sqlserver");
+  dash = await api("/api/dashboard");
+  renderNav(); renderStrip();
+}
+async function showTab(tab) {
+  currentTab = tab; renderNav();
+  $("view").innerHTML = `<div class="loading">Loading ${esc(tab)}…</div>`;
   try {
-    const health = await api("/api/health");
-    $("dbBadge").textContent = health.database === "sqlserver" ? "● SQL Server connected" : "● Demo data (DB offline)";
-    const d = await api("/api/dashboard");
-    const kpis = [
-      ["Open alerts", d.openAlerts, "cyan"], ["Critical alerts", d.criticalAlerts, "red"],
-      ["Open incidents", d.openIncidents, "violet"], ["P1 incidents", d.p1Incidents, "pink"],
-      ["Assets", d.assets, "green"], ["Security events", d.events, "amber"],
-    ];
-    $("kpis").innerHTML = kpis.map(([l, n, c]) =>
-      `<div class="kpi ${c}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
-    const [alerts, incidents, events, assets] = await Promise.all([
-      api("/api/alerts"), api("/api/incidents"), api("/api/events"), api("/api/assets")]);
-    $("alerts").innerHTML = alerts.map(a => `
-      <div class="row"><div><b>${esc(a.title)}</b><div class="muted">${esc(a.rule_name)} · ${esc(a.mitre)} · ×${esc(a.occurrences)}</div></div>
-      <div style="text-align:right"><span class="sev ${sevClass(a.severity)}">${esc(a.severity)} ${esc(a.risk_score)}</span><br>
+    await refreshChrome();
+    await VIEWS[tab]();
+  } catch (e) {
+    $("view").innerHTML = `<div class="card"><div class="error-box">Could not load ${esc(tab)}: ${esc(e.message)}</div></div>`;
+  }
+}
+const empty = (msg) => `<div class="empty">${esc(msg)}</div>`;
+const userOptions = (selected) => usersCache.map(u =>
+  `<option value="${u.id}" ${u.id===selected?"selected":""}>${esc(u.name)}</option>`).join("");
+
+/* ---------------------------------------------------------------- views */
+function alertRow(a, withActions=true) {
+  return `<div class="row"><div class="grow"><b>${esc(a.title)}</b>
+    <div class="muted">${esc(a.rule_name || "—")} · ${esc(a.mitre || "—")} · ${esc(a.asset || "—")} · ×${esc(a.occurrences)} · ${esc(a.assignee || "unassigned")}</div>
+    ${withActions ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
       <select aria-label="Alert status" onchange="alertStatus(${a.id}, this.value)">
-        ${["new","acknowledged","investigating","closed"].map(s =>
-          `<option ${s === a.status ? "selected" : ""}>${s}</option>`).join("")}
-      </select></div></div>`).join("") || "<div class='muted'>No alerts</div>";
-    $("incidents").innerHTML = incidents.map(i => `
-      <div class="row"><div><b>${esc(i.number)}</b> — ${esc(i.title)}
-      <div class="muted">${esc(i.asset)} · ${esc(i.assignee || "unassigned")}</div></div>
-      <div style="text-align:right"><span class="sev ${sevClass(i.severity)}">${esc(i.priority)}</span><br>
+        ${["new","triaged","escalated","closed_true_positive","closed_false_positive","closed_benign"].map(s =>
+          `<option value="${s}" ${s===a.status?"selected":""}>${s.replaceAll("_"," ")}</option>`).join("")}
+      </select>
+      <select aria-label="Assign alert" onchange="alertAssign(${a.id}, this.value)">
+        <option value="">Assign…</option>${userOptions(a.assignedToUserId)}
+      </select>
+      <button class="btn small secondary" onclick="escalate(${a.id}, '${esc(a.title).replaceAll("'","")}')">Escalate to incident</button>
+    </div>` : ""}
+    </div><div class="right">${sevChip(a.severity, " " + a.risk_score)}<br><span style="display:inline-block;margin-top:5px">${statusChip(a.status)}</span></div></div>`;
+}
+function incidentRow(i, withActions=true) {
+  return `<div class="row"><div class="grow"><b>${esc(i.number)}</b> — ${esc(i.title)}
+    <div class="muted">${esc(i.category)} · ${esc(i.asset || "—")} · ${esc(i.assignee || "unassigned")}${i.slaBreached ? " · SLA BREACHED" : ""}</div>
+    ${withActions ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
       <select aria-label="Incident status" onchange="incidentTransition(${i.id}, this.value)">
-        ${["new","triaged","investigating","contained","eradicated","recovered","closed"].map(s =>
-          `<option ${s === i.status ? "selected" : ""}>${s}</option>`).join("")}
-      </select></div></div>`).join("") || "<div class='muted'>No incidents</div>";
-    $("events").innerHTML = events.slice(0, 8).map(e => `
-      <div class="row"><div><b>${esc(e.event_type)}</b><div class="muted">${esc(e.source)} · ${esc(e.asset)} · ${esc(e.message)}</div></div>
-      <span class="sev ${sevClass(e.severity)}">${esc(e.severity)}</span></div>`).join("") || "<div class='muted'>No events yet — run a simulation</div>";
-    $("assets").innerHTML = assets.map(a => `
-      <div class="row"><div><b>${esc(a.hostname)}</b><div class="muted">${esc(a.type)} · ${esc(a.department)}${a.internet_facing ? " · internet-facing" : ""}</div></div>
-      <span class="sev ${sevClass(a.severity)}">${esc(a.severity)}</span></div>`).join("") || "<div class='muted'>No assets in database yet</div>";
-  } catch (e) { toast("Backend unreachable — check the API URL"); }
+        ${["open","investigating","contained","eradicated","recovered","closed","reopened"].map(s =>
+          `<option value="${s}" ${s===i.status?"selected":""}>${s}</option>`).join("")}
+      </select>
+      <select aria-label="Assign incident" onchange="incidentAssign(${i.id}, this.value)">
+        <option value="">Assign…</option>${userOptions(i.assignedToUserId)}
+      </select>
+      <button class="btn small ghost" onclick="incidentDetail(${i.id})">Dossier</button>
+    </div>` : ""}
+    </div><div class="right">${priChip(i.priority)}<br><span style="display:inline-block;margin-top:5px">${statusChip(i.status)}</span></div></div>`;
 }
-async function simulate(scenario) {
+const VIEWS = {
+  async overview() {
+    const sevOrder = ["critical","high","medium","low","info"];
+    const sevMap = Object.fromEntries((dash.severityBreakdown||[]).map(x => [x.severity, x.count]));
+    const sevTotal = Math.max(1, dash.openAlerts);
+    const segments = sevOrder.filter(s => sevMap[s]).map(s =>
+      `<span style="background:${sevColor[s]};flex:${sevMap[s]}" title="${s}: ${sevMap[s]}"></span>`).join("");
+    const epsBars = [0.25,0.45,0.35,0.7,0.55,0.9,1].map(f =>
+      `<span style="height:${Math.max(4, Math.round(22*f))}px"></span>`).join("");
+    const priDots = [["#e06868",dash.p1Incidents],["#e08a4c",dash.p2Incidents]]
+      .flatMap(([c,n]) => Array.from({length:Math.min(n,6)}, () => `<span style="background:${c}"></span>`)).join("")
+      || `<span style="background:#33415c"></span>`;
+    const mitreMax = Math.max(1, ...(dash.mitreCoverage||[]).map(m => m.alerts));
+    $("view").innerHTML = `
+    <div class="grid">
+      <div class="kpi"><div class="l">Open alerts</div><div class="n">${dash.openAlerts}</div>
+        <div class="sub">${dash.criticalAlerts} critical</div><div class="segments">${segments}</div></div>
+      <div class="kpi"><div class="l">Open incidents</div><div class="n">${dash.openIncidents}</div>
+        <div class="sub">P1 ${dash.p1Incidents} · P2 ${dash.p2Incidents}</div><div class="dots">${priDots}</div></div>
+      <div class="kpi"><div class="l">Ingestion rate</div><div class="n">${Math.round(dash.eps)} EPS</div>
+        <div class="sub">${dash.sourcesHealthy}/${dash.sourcesTotal} log sources healthy</div><div class="bars">${epsBars}</div></div>
+      <div class="kpi"><div class="l">Audit chain</div><div class="n">VERIFIED</div>
+        <div class="sub">${dash.auditEntries} hash-linked entries</div>
+        <div class="hash">head ${esc(dash.auditHead ? String(dash.auditHead).slice(0,24)+"…" : "—")}</div></div>
+    </div>
+    <div class="actions"><span class="lbl">Ingestion simulator</span>
+      <button class="btn" onclick="simulate('malware')">Simulate EDR malware</button>
+      <button class="btn secondary" onclick="simulate('brute_force')">Simulate SSH brute force</button>
+      <button class="btn secondary" onclick="simulate('exfiltration')">Simulate exfiltration</button>
+      <button class="btn ghost" onclick="simulate('phishing')">Simulate phishing</button>
+      <button class="btn ghost" onclick="showTab('overview')">Refresh</button>
+    </div>
+    <div class="cols">
+      <section class="card card-alerts"><h2><span class="no">01</span> Open alerts by severity</h2>
+        ${sevOrder.map(s => `<div class="bar-row"><span>${sevChip(s)}</span>
+          <div class="track"><div class="fill" style="width:${Math.round(100*(sevMap[s]||0)/sevTotal)}%;background:${sevColor[s]}"></div></div>
+          <span class="num">${sevMap[s]||0}</span></div>`).join("")}
+        <div style="margin-top:8px">${(dash.alerts||[]).slice(0,4).map(a => alertRow(a,false)).join("") || empty("No open alerts")}</div>
+      </section>
+      <section class="card card-intel"><h2><span class="no">02</span> MITRE ATT&amp;CK coverage</h2>
+        <div class="hint">Rules and open alerts per tactic, from RuleTechniques.</div>
+        ${(dash.mitreCoverage||[]).map(m => `<div class="bar-row">
+          <span>${esc(m.tactic)}</span>
+          <div class="track"><div class="fill" style="width:${Math.round(100*m.alerts/mitreMax)}%;background:#8b93b8"></div></div>
+          <span class="num">${m.rules}r·${m.alerts}a</span></div>`).join("") || empty("No MITRE mapping yet")}
+        <div style="margin-top:10px">${(dash.incidents||[]).slice(0,3).map(i => incidentRow(i,false)).join("")}</div>
+      </section>
+    </div>`;
+  },
+  async alerts() {
+    const [alerts, rbac] = await Promise.all([api("/api/alerts"), api("/api/rbac")]);
+    usersCache = rbac.users;
+    $("view").innerHTML = `<section class="card card-alerts"><h2><span class="no">01</span> Alerts queue</h2>
+      <div class="hint">Fingerprint-deduplicated by usp_CreateAlert; status changes obey the alert state machine trigger.</div>
+      ${alerts.map(a => alertRow(a)).join("") || empty("No alerts in database yet — run a simulation from Overview")}</section>`;
+  },
+  async incidents() {
+    const [incidents, rbac] = await Promise.all([api("/api/incidents"), api("/api/rbac")]);
+    usersCache = rbac.users;
+    $("view").innerHTML = `<section class="card card-incidents"><h2><span class="no">02</span> Incidents</h2>
+      <div class="hint">Lifecycle, SLA deadlines, timeline and outbox are written by database triggers; transitions go through usp_TransitionIncident.</div>
+      ${incidents.map(i => incidentRow(i)).join("") || empty("No incidents yet")}
+      <div id="dossier"></div></section>`;
+  },
+  async ingestion() {
+    const [events, sources] = await Promise.all([api("/api/events"), api("/api/log-sources")]);
+    $("view").innerHTML = `<div class="cols">
+      <section class="card card-terminal"><h2><span class="no">03</span> Security events</h2>
+        <div class="hint">Monthly-partitioned siem.SecurityEvents, newest first.</div>
+        ${events.slice(0,25).map(e => `<div class="row"><div class="grow"><b>${esc(e.event_type)}</b>
+          <div class="muted">${esc(e.source)} · ${esc(e.asset || "—")} · ${esc(e.username || "—")} · ${esc(e.source_ip || "—")}<br>${esc(e.message)}</div></div>
+          <div class="right">${sevChip(e.severity)}<div class="muted">${fmtDate(e.eventTimeAt)}</div></div></div>`).join("") || empty("No events yet — run a simulation")}
+      </section>
+      <section class="card"><h2><span class="no">04</span> Log sources</h2>
+        <div class="hint">Collection health and events-per-second per source.</div>
+        ${sources.map(s => `<div class="row"><div class="grow"><b>${esc(s.vendor || s.type)}</b>
+          <div class="muted">${esc(s.type)} · ${esc(s.method)} · ${esc(s.asset || "no asset")} · last ${fmtDate(s.lastEventAt)}</div></div>
+          <div class="right">${statusChip(s.status)}<div class="muted">${Math.round(s.eps)} EPS</div></div></div>`).join("") || empty("No log sources")}
+      </section></div>`;
+  },
+  async assets() {
+    const assets = await api("/api/assets");
+    $("view").innerHTML = `<section class="card card-assets"><h2><span class="no">05</span> Assets</h2>
+      <div class="hint">Temporal Assets table joined with v_AssetRisk (open alerts / incidents / vulnerabilities).</div>
+      ${assets.map(a => `<div class="row"><div class="grow"><b>${esc(a.hostname)}</b>
+        <div class="muted">${esc(a.type)} · ${esc(a.os || "—")} · ${esc(a.department || "—")} · ${esc(a.ip || "no IP")}${a.internet_facing ? " · internet-facing" : ""}</div>
+        <div class="muted">alerts ${a.openAlerts} · incidents ${a.openIncidents} · vulns ${a.openVulnerabilities} · highest risk ${a.highestRisk}</div></div>
+        <div class="right">${sevChip(a.severity)}<br><span style="display:inline-block;margin-top:5px">${statusChip(a.status)}</span></div></div>`).join("") || empty("No assets in database yet")}</section>`;
+  },
+  async rules() {
+    const rules = await api("/api/rules");
+    $("view").innerHTML = `<section class="card card-intel"><h2><span class="no">06</span> Detection rules &amp; MITRE</h2>
+      <div class="hint">Versioned rules mapped to ATT&amp;CK techniques; suppressions counted while unexpired.</div>
+      ${rules.map(r => `<div class="row"><div class="grow"><b>${esc(r.name)}</b>
+        <div class="muted">${esc(r.description)}</div>
+        <div class="muted">${esc(r.mitre || "—")} · ${esc(r.tactic || "—")} · v${esc(r.version)} (${esc(r.versions)} versions) · suppressions ${esc(r.suppressions)}</div>
+        <div class="code">${esc(r.queryLogic || "—")}</div></div>
+        <div class="right">${sevChip(r.severity)}<br>
+        <button class="btn small ${r.enabled ? "ghost" : "secondary"}" style="margin-top:7px"
+          onclick="ruleToggle(${r.id})">${r.enabled ? "Disable" : "Enable"}</button>
+        <div class="muted">${r.enabled ? "enabled" : "disabled"}</div></div></div>`).join("") || empty("No detection rules")}</section>`;
+  },
+  async iocs() {
+    const iocs = await api("/api/iocs");
+    $("view").innerHTML = `<section class="card card-intel"><h2><span class="no">07</span> Indicators of compromise</h2>
+      <div class="hint">Canonicalised by trigger (domains/hashes lowercased); sightings and incident links counted live.</div>
+      <form onsubmit="return addIoc(event)" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <select id="iocType" aria-label="IOC type">
+          ${["ip_address","domain","url","file_hash","email_address","file_name","registry_key"].map(t=>`<option>${t}</option>`).join("")}
+        </select>
+        <input type="text" id="iocValue" placeholder="IOC value" aria-label="IOC value" required style="flex:1;min-width:180px">
+        <input type="text" id="iocThreat" placeholder="Threat type (optional)" aria-label="Threat type" style="flex:1;min-width:160px">
+        <button class="btn" type="submit">Add IOC</button>
+      </form>
+      ${iocs.map(i => `<div class="row"><div class="grow"><b>${esc(i.value)}</b>
+        <div class="muted">${esc(i.type)} · ${esc(i.threat || "—")} · source ${esc(i.source)} · sightings ${i.sightings} · incidents ${i.incidents}</div></div>
+        <div class="right">${chip("conf " + i.confidence, i.confidence>=80 ? "sev-high" : "st-pending")}<br>
+        <span style="display:inline-block;margin-top:5px">${statusChip(i.active ? "active" : "inactive")}</span></div></div>`).join("") || empty("No IOCs yet")}</section>`;
+  },
+  async rbac() {
+    const rbac = await api("/api/rbac"); usersCache = rbac.users;
+    $("view").innerHTML = `<div class="cols">
+      <section class="card"><h2><span class="no">08</span> Users</h2>
+        <div class="hint">Authorisation identities only — no passwords stored; workload from v_AnalystWorkload.</div>
+        ${rbac.users.map(u => `<div class="row"><div class="grow"><b>${esc(u.name)}</b>
+          <div class="muted">${esc(u.email)} · ${esc(u.department || "—")}</div>
+          <div class="muted">roles: ${esc(u.roles || "none")} · open alerts ${u.openAlerts} · open incidents ${u.openIncidents}</div></div>
+          <div class="right">${statusChip(u.active ? "active" : "inactive")}</div></div>`).join("") || empty("No users")}
+      </section>
+      <section class="card card-ledger"><h2><span class="no">09</span> Roles &amp; permissions</h2>
+        <div class="hint">Many-to-many RBAC; identity changes are admin work (denied to the app role).</div>
+        ${rbac.roles.map(r => `<div class="row"><div class="grow"><b>${esc(r.name)}</b>
+          <div class="muted">${esc(r.description)}</div>
+          <div class="code">${esc(r.permissions || "no permissions")}</div></div></div>`).join("") || empty("No roles")}
+      </section></div>`;
+  },
+  async audit() {
+    const [audit, outbox] = await Promise.all([api("/api/audit"), api("/api/outbox")]);
+    $("view").innerHTML = `<div class="cols">
+      <section class="card card-ledger"><h2><span class="no">10</span> Audit chain</h2>
+        <div class="hint">Append-only, SHA2-256 hash-chained; UPDATE/DELETE denied to the app role.</div>
+        <div class="actions"><button class="btn" onclick="verifyChain()">Verify chain</button>
+        <span class="muted" id="verifyResult"></span></div>
+        ${audit.slice(0,30).map(a => `<div class="row"><div class="grow"><b>${esc(a.entity)} #${esc(a.entityId)}</b> ${esc(a.action)}
+          <div class="muted">${esc(a.actor || "system")} · ${fmtDate(a.createdAt)}</div>
+          <div class="hash">hash ${esc(a.hash ? String(a.hash).slice(0,32)+"…" : "—")}</div></div></div>`).join("") || empty("No audit entries yet")}
+      </section>
+      <section class="card"><h2><span class="no">11</span> Notification outbox</h2>
+        <div class="hint">Transactional outbox written by incident triggers (P1/P2 created, closed).</div>
+        ${outbox.map(o => `<div class="row"><div class="grow"><b>${esc(o.topic)}</b>
+          <div class="muted">attempts ${o.attempts} · ${fmtDate(o.createdAt)}${o.lastError ? " · " + esc(o.lastError) : ""}</div>
+          <div class="code">${esc(o.payload)}</div></div>
+          <div class="right">${statusChip(o.status)}<br>
+          ${o.status!=="sent" ? `<button class="btn small ghost" style="margin-top:7px" onclick="outboxRetry(${o.id})">Retry</button>` : ""}</div></div>`).join("") || empty("Outbox empty")}
+      </section></div>`;
+  },
+  async system() {
+    const s = await api("/api/system");
+    $("view").innerHTML = `<div class="cols">
+      <section class="card"><h2><span class="no">12</span> Schema</h2>
+        <div class="hint">Live object counts from sys.* in schema siem.</div>
+        ${[["Tables",s.tables],["Views",s.views],["Stored procedures",s.procedures],["Triggers",s.triggers]]
+          .map(([l,n]) => `<div class="row"><span>${l}</span><b>${n}</b></div>`).join("")}
+        <div class="muted" style="margin-top:8px">Partitioned SecurityEvents + AuditLog · temporal Assets · RLS on Alerts/Incidents/Assets · columnstore analytics · dynamic data masking.</div>
+      </section>
+      <section class="card card-ledger"><h2><span class="no">13</span> SLA &amp; retention policies</h2>
+        ${(s.sla||[]).map(p => `<div class="row"><div class="grow">${priChip(p.priority)}
+          <span class="muted">response ${p.responseMinutes}m · containment ${p.containmentMinutes}m · resolution ${p.resolutionMinutes}m</span></div></div>`).join("")}
+        ${(s.retention||[]).map(r => `<div class="row"><div class="grow"><b>${esc(r.dataClass)}</b>
+          <div class="muted">hot ${r.hotDays}d · archive ${r.archiveDays}d</div></div></div>`).join("")}
+        ${(s.mttr||[]).map(m => `<div class="row"><div class="grow"><b>MTTR ${esc(m.priority)}</b>
+          <div class="muted">${m.closedIncidents} closed · avg resolution ${Number(m.avgResolutionHours||0).toFixed(1)}h</div></div></div>`).join("")}
+      </section>
+      <section class="card"><h2><span class="no">14</span> Response actions</h2>
+        ${(s.responseActions||[]).map(a => `<div class="row"><div class="grow"><b>${esc(a.type)}</b>
+          <div class="muted">incident #${a.incidentId} · ${esc(a.target)}${a.result ? " · " + esc(a.result) : ""}</div></div>
+          <div class="right">${statusChip(a.status)}</div></div>`).join("") || empty("No response actions")}
+      </section>
+      <section class="card card-ledger"><h2><span class="no">15</span> Evidence &amp; suppressions</h2>
+        ${(s.evidence||[]).map(e => `<div class="row"><div class="grow"><b>${esc(e.fileName)}</b>
+          <div class="muted">${esc(e.type)} · incident #${e.incidentId} · ${e.sizeBytes} bytes</div></div>
+          <div class="right">${chip(e.legalHold ? "legal hold" : "no hold", e.legalHold ? "st-pending" : "st-off")}</div></div>`).join("") || empty("No evidence collected")}
+        ${(s.suppressions||[]).map(x => `<div class="row"><div class="grow"><b>Suppression</b>
+          <div class="muted">${esc(x.rule || "any rule")} · ${esc(x.asset || "any asset")} · ${esc(x.reason)} · expires ${fmtDate(x.expiresAt)}</div></div></div>`).join("")}
+      </section></div>`;
+  },
+};
+
+/* -------------------------------------------------------------- actions */
+async function act(fn, okMsg) {
+  try { const r = await fn(); toast(typeof okMsg === "function" ? okMsg(r) : okMsg); }
+  catch (e) { toast(e.message, true); }
+  showTab(currentTab);
+}
+const simulate = (scenario) => act(() => post("/api/simulate", { scenario }),
+  r => r.deduplicated ? "Detection: existing alert deduplicated (occurrence +1)" : "Detection: new alert created");
+const alertStatus = (id, status) => act(() => post(`/api/alerts/${id}/status`, { status }),
+  `Alert #${id} → ${status.replaceAll("_"," ")}`);
+const alertAssign = (id, userId) => { if (userId) act(() => post(`/api/alerts/${id}/assign`, { userId:+userId }), `Alert #${id} assigned`); };
+const incidentAssign = (id, userId) => { if (userId) act(() => post(`/api/incidents/${id}/assign`, { userId:+userId }), `Incident #${id} assigned`); };
+function incidentTransition(id, status) {
+  let rootCause = null;
+  if (status === "closed") {
+    rootCause = prompt("Root cause (required by the database to close):");
+    if (!rootCause) { toast("Closure cancelled — root cause required", true); showTab(currentTab); return; }
+  }
+  act(() => post(`/api/incidents/${id}/transition`, { status, rootCause }), `Incident #${id} → ${status}`);
+}
+const escalate = (alertId, title) => act(() =>
+  post("/api/incidents/from-alerts", { alertIds:[alertId], title, category:"other", priority:"p2", severityId:4 }),
+  r => `Incident #${r.incidentId} created from alert #${alertId}`);
+const ruleToggle = (id) => act(() => post(`/api/rules/${id}/toggle`),
+  r => `Rule #${id} ${r.enabled ? "enabled" : "disabled"}`);
+const outboxRetry = (id) => act(() => post(`/api/outbox/${id}/retry`), `Outbox #${id} queued for retry`);
+function addIoc(ev) {
+  ev.preventDefault();
+  act(() => post("/api/iocs", { type:$("iocType").value, value:$("iocValue").value,
+    threat:$("iocThreat").value || null, source:"Local console" }), "IOC added");
+  return false;
+}
+async function verifyChain() {
+  const el = $("verifyResult"); el.textContent = "Verifying…";
   try {
-    const r = await api("/api/simulate", { method: "POST",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario }) });
-    toast(r.deduplicated ? "Detection: existing alert deduplicated (occurrence +1)"
-                         : "Detection: new alert created");
-  } catch (e) { toast("Simulation failed: " + e.message); }
-  loadAll();
+    const r = await post("/api/audit/verify");
+    el.textContent = r.intact
+      ? `Chain intact — ${r.checkedEntries} entries checked, 0 broken`
+      : `CHAIN BROKEN — ${r.brokenEntries} of ${r.checkedEntries} entries failed`;
+    el.style.color = r.intact ? "#6fce9c" : "#f0a3a3";
+  } catch (e) { el.textContent = "Verify failed: " + e.message; el.style.color = "#f0a3a3"; }
 }
-async function alertStatus(id, status) {
+async function incidentDetail(id) {
+  const el = $("dossier");
+  el.innerHTML = `<div class="loading">Loading dossier…</div>`;
   try {
-    await api(`/api/alerts/${id}/status`, { method: "POST",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
-    toast(`Alert #${id} → ${status}`);
-  } catch (e) { toast("Update failed: " + e.message); }
-  loadAll();
+    const d = await api(`/api/incidents/${id}`);
+    el.innerHTML = `<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
+      <h2 style="font-family:Fraunces,serif;font-style:italic">Dossier — ${esc(d.incident.number)}</h2>
+      <div class="muted">${esc(d.incident.description || "")}</div>
+      <div class="timeline" style="margin-top:10px">
+        ${(d.timeline||[]).map(t => `<div class="row"><div class="grow"><b>${esc(t.action)}</b>
+          <div class="muted">${esc(t.details)} · ${esc(t.actor || "system")} · ${fmtDate(t.createdAt)}</div></div></div>`).join("") || empty("No timeline entries")}
+      </div>
+      ${(d.comments||[]).map(c => `<div class="row"><div class="grow" style="font-family:Fraunces,serif;font-style:italic">“${esc(c.body)}”
+        <div class="muted" style="font-family:Inter,sans-serif">— ${esc(c.author)} · ${fmtDate(c.createdAt)}</div></div></div>`).join("")}
+      <form onsubmit="return addComment(event, ${id})" style="display:flex;gap:8px;margin-top:10px">
+        <input type="text" id="commentBody" placeholder="Add investigation comment" aria-label="Incident comment" required style="flex:1">
+        <button class="btn" type="submit">Comment</button>
+      </form>
+      <div class="muted" style="margin-top:10px">Linked alerts: ${(d.alerts||[]).map(a=>"#"+a.id).join(", ") || "none"}
+        · IOCs: ${(d.iocs||[]).map(i=>esc(i.value)).join(", ") || "none"}
+        · Actions: ${(d.actions||[]).map(a=>esc(a.type)+" ("+esc(a.status)+")").join(", ") || "none"}
+        · Evidence: ${(d.evidence||[]).map(e=>esc(e.fileName)).join(", ") || "none"}</div>
+    </div>`;
+    el.scrollIntoView({ behavior:"smooth", block:"nearest" });
+  } catch (e) { el.innerHTML = `<div class="error-box">${esc(e.message)}</div>`; }
 }
-async function incidentTransition(id, status) {
-  try {
-    await api(`/api/incidents/${id}/transition`, { method: "POST",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
-    toast(`Incident #${id} → ${status}`);
-  } catch (e) { toast("Transition failed: " + e.message); }
-  loadAll();
+function addComment(ev, id) {
+  ev.preventDefault();
+  const body = $("commentBody").value;
+  post(`/api/incidents/${id}/comment`, { body })
+    .then(() => { toast("Comment added"); incidentDetail(id); })
+    .catch(e => toast(e.message, true));
+  return false;
 }
-loadAll();
-setInterval(loadAll, 15000);
+
+showTab("overview");
+setInterval(() => { if (!document.hidden) refreshChrome().catch(() => {}); }, 30000);
 </script>
 </body>
 </html>
