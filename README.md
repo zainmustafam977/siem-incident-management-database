@@ -105,7 +105,7 @@ local/                 Docker Compose complete local setup (one command)
 
 Demo rule: whenever the database is connected, all console data comes from the
 database; in-memory demo data appears only while no database is available, and
-the app database tables start empty.
+the console reads the seeded `SIEM_DB` schema.
 
 ## Web console
 
@@ -113,12 +113,12 @@ the app database tables start empty.
 |---|---|
 | Repository | https://github.com/zainmustafam977/siem-incident-management-database |
 | Local console (complete setup) | http://localhost:3000 after `docker compose up` in `local/` |
-| Local SQL Server | `localhost,1433` — full schema in `SIEM_DB`, console data in `SIEM_APP` |
+| Local SQL Server | `localhost,1433` — full schema + console data in `SIEM_DB` |
 | Muse Space (live console) | https://muse.ai/s/siem-incident-management-console-xhh6xlullb7gp/3ZsZY9eL76xlWxw18Xl73CLeTRvUqL24PUmMytXPiKE |
 
 There are no cloud deployments. Data rule: whenever the database is connected,
 all console data comes from the database; demo data appears only while no
-database is available, and the app tables start empty.
+database is available, and the console reads the seeded `SIEM_DB` schema.
 
 ## Documentation
 
