@@ -2,6 +2,11 @@
 
 Everything runs on your own machine — no cloud account, no hosting bill.
 
+> **Full step-by-step guide for all users** (prerequisites, Docker, Windows
+> SSMS path, demo mode, configuration reference, verification checklist and
+> troubleshooting for every common issue):
+> **[../COMPLETE-SETUP-GUIDE.md](../COMPLETE-SETUP-GUIDE.md)**
+
 ## What you get
 
 | Piece | Local address |
@@ -27,8 +32,7 @@ audit all behave exactly as designed.
 > `SIEM_DB` at startup (logged). The old API paths (`/api/alerts`,
 > `/api/incidents`, `/api/events`, `/api/assets`, `/api/dashboard`,
 > `/api/simulate`, status/transition posts) keep working with expanded
-> fields. `local/seed-console.sql` was for the retired `SIEM_APP` tables and
-> is no longer needed — the console story comes from
+> fields. The console story comes from
 > `database/sql-server/02-seed.sql` in `SIEM_DB`.
 
 Demo rule (unchanged): demo data is shown **only** while no database is
@@ -73,12 +77,17 @@ docker compose down -v       # stop and delete the database volume
    `database/sql-server/00-create-database.sql`, `01-schema.sql`,
    `02-seed.sql` (creates and populates `SIEM_DB`). Optionally verify with
    `04-tests.sql` — it must end with `ALL TESTS PASSED`.
-2. Give the console login access to `SIEM_DB` — **run this once in SSMS**
-   (adjust the login name if yours differs; the schema already created the
-   least-privilege `siem_app` role with exactly the grants the console
-   needs, including procedure EXECUTE and the append-only DENYs):
+2. Create the console login and give it access to `SIEM_DB` — **run this
+   once in SSMS** (choose your own strong password; the schema already
+   created the least-privilege `siem_app` role with exactly the grants the
+   console needs, including procedure EXECUTE and the append-only DENYs):
 
    ```sql
+   USE master;
+   GO
+   IF SUSER_ID(N'siem_console') IS NULL
+       CREATE LOGIN siem_console WITH PASSWORD = N'<your-strong-password>';
+   GO
    USE SIEM_DB;
    GO
    IF DATABASE_PRINCIPAL_ID(N'siem_console') IS NULL
@@ -86,6 +95,10 @@ docker compose down -v       # stop and delete the database volume
    ALTER ROLE siem_app ADD MEMBER siem_console;
    GO
    ```
+
+   Existing installs from before 2026-12-31 should also run
+   `database/sql-server/06-upgrade-2026-12-31.sql` once (idempotent).
+   Note: scripts `01`–`05` refuse to run outside `SIEM_DB` by design.
 
    Do **not** make the console login `db_owner`: owners bypass row-level
    security. The backend sets `SESSION_CONTEXT` (`UserId`, `IsAdmin=1`) on
@@ -122,7 +135,8 @@ docker compose down -v       # stop and delete the database volume
 
 Environment variables are unchanged: `DB_SERVER`, `DB_NAME` (default
 `SIEM_DB`), `DB_USER`, `DB_PASSWORD`, `DB_ENCRYPT`, optional `DB_PORT`,
-`PORT`, and `SIEM_USER_ID` (audit/timeline actor, default `1`).
+`PORT`, `HOST` (default `127.0.0.1`; set `0.0.0.0` only if you
+understand the console has no auth), and `SIEM_USER_ID` (audit/timeline actor, default `1`).
 
 ## Verify the full schema
 
