@@ -1823,6 +1823,7 @@ DENY INSERT, UPDATE, DELETE ON siem.RetentionPolicies TO siem_app;
 DENY INSERT, UPDATE, DELETE ON siem.SchemaMigrations TO siem_app;
 DENY UPDATE, DELETE ON siem.SecurityEvents TO siem_app;
 DENY UPDATE, DELETE ON siem.DetectionRuleVersions TO siem_app;
+GRANT EXECUTE ON TYPE::siem.AlertIdList TO siem_app;
 GRANT EXECUTE ON siem.usp_CreateIncidentFromAlerts TO siem_app;
 GRANT EXECUTE ON siem.usp_CreateAlert TO siem_app;
 GRANT EXECUTE ON siem.usp_TransitionIncident TO siem_app;

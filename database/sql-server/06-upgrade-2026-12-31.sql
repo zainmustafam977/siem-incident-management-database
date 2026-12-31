@@ -21,6 +21,7 @@ GO
 
 GRANT VIEW DEFINITION ON SCHEMA::siem TO siem_app, siem_readonly, siem_auditor;
 DENY UPDATE, DELETE ON siem.EvidenceCustody TO siem_app;
+GRANT EXECUTE ON TYPE::siem.AlertIdList TO siem_app;
 GO
 
 CREATE OR ALTER PROCEDURE siem.usp_TransitionIncident
