@@ -199,8 +199,8 @@ app.get("/api/dashboard", wrap(async (req, res) => {
       (SELECT COUNT(*) FROM siem.v_OpenIncidents) AS openIncidents,
       (SELECT COUNT(*) FROM siem.v_OpenIncidents WHERE PriorityCode='p1') AS p1Incidents,
       (SELECT COUNT(*) FROM siem.v_OpenIncidents WHERE PriorityCode='p2') AS p2Incidents,
-      (SELECT COUNT(*) FROM siem.Assets WHERE DeletedAtUtc IS NULL) AS assets,
-      (SELECT COUNT_BIG(*) FROM siem.SecurityEvents) AS events,
+      (SELECT COUNT(*) FROM siem.Assets WHERE DeletedAtUtc IS NULL) AS [assets],
+      (SELECT COUNT_BIG(*) FROM siem.SecurityEvents) AS [events],
       (SELECT ISNULL(SUM(EventsPerSecond),0) FROM siem.LogSources WHERE Status='healthy') AS eps,
       (SELECT COUNT(*) FROM siem.LogSources WHERE Status='healthy') AS sourcesHealthy,
       (SELECT COUNT(*) FROM siem.LogSources) AS sourcesTotal,
@@ -208,9 +208,9 @@ app.get("/api/dashboard", wrap(async (req, res) => {
       (SELECT COUNT_BIG(*) FROM siem.AuditLog) AS auditEntries,
       (SELECT TOP 1 EntryHash FROM siem.AuditLog ORDER BY AuditId DESC) AS auditHead`);
   const severityBreakdown = await query(
-    "SELECT Severity AS severity, COUNT(*) AS count FROM siem.v_OpenAlertQueue GROUP BY Severity");
+    "SELECT Severity AS severity, COUNT(*) AS [count] FROM siem.v_OpenAlertQueue GROUP BY Severity");
   const mitreCoverage = await query(`
-    SELECT t.Tactic AS tactic, COUNT(DISTINCT r.RuleId) AS rules, COUNT(DISTINCT a.AlertId) AS alerts
+    SELECT t.Tactic AS tactic, COUNT(DISTINCT r.RuleId) AS [rules], COUNT(DISTINCT a.AlertId) AS alerts
     FROM siem.MitreTechniques t
     LEFT JOIN siem.RuleTechniques rt ON rt.TechniqueId = t.TechniqueId
     LEFT JOIN siem.DetectionRules r ON r.RuleId = rt.RuleId AND r.DeletedAtUtc IS NULL
@@ -226,7 +226,7 @@ function alertsSql(top = "TOP 500") {
   SELECT ${top} a.AlertId AS id, a.Title AS title, r.Name AS rule_name,
     (SELECT STRING_AGG(rt.TechniqueId, ', ') FROM siem.RuleTechniques rt WHERE rt.RuleId = a.RuleId) AS mitre,
     ast.Hostname AS asset, s.Code AS severity, a.RiskScore AS risk_score, a.RiskBand AS risk_band,
-    a.Status AS status, a.OccurrenceCount AS occurrences,
+    a.Status AS [status], a.OccurrenceCount AS occurrences,
     u.FullName AS assignee, a.AssignedToUserId AS assignedToUserId,
     a.FirstSeenAtUtc AS firstSeenAt, a.LastSeenAtUtc AS lastSeenAt
   FROM siem.Alerts a
@@ -239,12 +239,12 @@ function alertsSql(top = "TOP 500") {
 function incidentsSql(top = "TOP 500") {
   return `
   SELECT ${top} i.IncidentId AS id, i.IncidentNumber AS number, i.Title AS title,
-    i.Category AS category, UPPER(i.PriorityCode) AS priority, s.Code AS severity,
-    i.Status AS status,
+    i.Category AS [category], UPPER(i.PriorityCode) AS priority, s.Code AS severity,
+    i.Status AS [status],
     (SELECT STRING_AGG(ast.Hostname, ', ') FROM siem.IncidentAssets ia
        JOIN siem.Assets ast ON ast.AssetId = ia.AssetId WHERE ia.IncidentId = i.IncidentId) AS asset,
     u.FullName AS assignee, i.AssignedToUserId AS assignedToUserId,
-    i.Description AS description, i.RootCause AS rootCause,
+    i.Description AS [description], i.RootCause AS rootCause,
     i.DetectedAtUtc AS detectedAt, i.ResponseDueAtUtc AS responseDueAt,
     i.ResolutionDueAtUtc AS resolutionDueAt,
     CAST(CASE WHEN i.Status <> 'closed' AND SYSUTCDATETIME() > i.ResolutionDueAtUtc THEN 1 ELSE 0 END AS bit) AS slaBreached
@@ -280,9 +280,9 @@ const read = (demoRows, sqlText) => wrap(async (req, res) => {
 app.get("/api/alerts", read(demo.alerts, alertsSql()));
 app.get("/api/incidents", read(demo.incidents, incidentsSql()));
 app.get("/api/events", read(demo.events, `
-  SELECT TOP 500 e.EventId AS id, ls.SourceType AS source, e.EventType AS event_type,
+  SELECT TOP 500 e.EventId AS id, ls.SourceType AS [source], e.EventType AS event_type,
     e.Outcome AS outcome, s.Code AS severity, ast.Hostname AS asset,
-    e.Username AS username, e.SourceIp AS source_ip, e.Message AS message,
+    e.Username AS username, e.SourceIp AS source_ip, e.Message AS [message],
     e.EventTimeUtc AS eventTimeAt
   FROM siem.SecurityEvents e
   JOIN siem.LogSources ls ON ls.LogSourceId = e.LogSourceId
@@ -290,9 +290,9 @@ app.get("/api/events", read(demo.events, `
   LEFT JOIN siem.Assets ast ON ast.AssetId = e.AssetId
   ORDER BY e.EventTimeUtc DESC, e.EventId DESC`));
 app.get("/api/assets", read(demo.assets, `
-  SELECT a.AssetId AS id, a.Hostname AS hostname, a.AssetType AS type,
+  SELECT a.AssetId AS id, a.Hostname AS hostname, a.AssetType AS [type],
     a.OperatingSystem AS os, d.Name AS department, ar.Criticality AS severity,
-    a.Status AS status, a.IsInternetFacing AS internet_facing,
+    a.Status AS [status], a.IsInternetFacing AS internet_facing,
     (SELECT TOP 1 IpAddress FROM siem.AssetIpHistory h
       WHERE h.AssetId = a.AssetId AND h.ValidToUtc IS NULL ORDER BY h.IsPrimary DESC) AS ip,
     ar.OpenAlerts AS openAlerts, ar.OpenIncidents AS openIncidents,
@@ -302,8 +302,8 @@ app.get("/api/assets", read(demo.assets, `
   LEFT JOIN siem.Departments d ON d.DepartmentId = a.DepartmentId
   WHERE a.DeletedAtUtc IS NULL ORDER BY ar.HighestAlertRisk DESC, a.Hostname`));
 app.get("/api/rules", read(demo.rules, `
-  SELECT r.RuleId AS id, r.Name AS name, r.Description AS description, s.Code AS severity,
-    r.IsEnabled AS enabled, r.CurrentVersion AS version,
+  SELECT r.RuleId AS id, r.Name AS [name], r.Description AS [description], s.Code AS severity,
+    r.IsEnabled AS enabled, r.CurrentVersion AS [version],
     (SELECT COUNT(*) FROM siem.DetectionRuleVersions v WHERE v.RuleId = r.RuleId) AS versions,
     (SELECT STRING_AGG(t.TechniqueId + ' ' + t.Name, ', ') FROM siem.RuleTechniques rt
        JOIN siem.MitreTechniques t ON t.TechniqueId = rt.TechniqueId WHERE rt.RuleId = r.RuleId) AS mitre,
@@ -317,10 +317,10 @@ app.get("/api/rules", read(demo.rules, `
   JOIN siem.SeverityLevels s ON s.SeverityId = r.SeverityId
   WHERE r.DeletedAtUtc IS NULL ORDER BY r.RuleId`));
 app.get("/api/iocs", read(demo.iocs, `
-  SELECT i.IocId AS id, i.IocType AS type, i.IocValue AS value, i.ThreatType AS threat,
-    i.Confidence AS confidence, i.Source AS source, i.IsActive AS active,
+  SELECT i.IocId AS id, i.IocType AS [type], i.IocValue AS [value], i.ThreatType AS threat,
+    i.Confidence AS confidence, i.Source AS [source], i.IsActive AS active,
     (SELECT COUNT(*) FROM siem.IocSightings sg WHERE sg.IocId = i.IocId) AS sightings,
-    (SELECT COUNT(*) FROM siem.IncidentIocs ii WHERE ii.IocId = i.IocId) AS incidents,
+    (SELECT COUNT(*) FROM siem.IncidentIocs ii WHERE ii.IocId = i.IocId) AS [incidents],
     i.FirstSeenAtUtc AS firstSeenAt, i.LastSeenAtUtc AS lastSeenAt
   FROM siem.Iocs i ORDER BY i.Confidence DESC, i.IocId`));
 app.get("/api/rbac", wrap(async (req, res) => {
@@ -330,25 +330,25 @@ app.get("/api/rbac", wrap(async (req, res) => {
     matrix: demo.roles.map(r => ({ role: r.name, permissions: r.permissions ? r.permissions.split(", ") : [] })),
     editable: false, note: "Identity/RBAC changes are admin work: DENY on Users/Roles/Permissions/RolePermissions/UserRoles/UserDepartmentAccess for siem_app." });
   const users = await query(`
-    SELECT u.UserId AS id, u.FullName AS name, u.Email AS email, d.Name AS department,
+    SELECT u.UserId AS id, u.FullName AS [name], u.Email AS email, d.Name AS department,
       u.IsActive AS active,
       (SELECT STRING_AGG(r.Name, ', ') FROM siem.UserRoles ur
-         JOIN siem.Roles r ON r.RoleId = ur.RoleId WHERE ur.UserId = u.UserId) AS roles,
+         JOIN siem.Roles r ON r.RoleId = ur.RoleId WHERE ur.UserId = u.UserId) AS [roles],
       ISNULL(w.OpenAlerts,0) AS openAlerts, ISNULL(w.OpenIncidents,0) AS openIncidents
     FROM siem.Users u
     LEFT JOIN siem.Departments d ON d.DepartmentId = u.PrimaryDepartmentId
     LEFT JOIN siem.v_AnalystWorkload w ON w.UserId = u.UserId
     WHERE u.DeletedAtUtc IS NULL ORDER BY u.UserId`);
   const roles = await query(`
-    SELECT r.RoleId AS id, r.Name AS name, r.Description AS description,
+    SELECT r.RoleId AS id, r.Name AS [name], r.Description AS [description],
       (SELECT STRING_AGG(p.Code, ', ') FROM siem.RolePermissions rp
          JOIN siem.Permissions p ON p.PermissionId = rp.PermissionId WHERE rp.RoleId = r.RoleId) AS permissions
     FROM siem.Roles r ORDER BY r.RoleId`);
   const permissions = await query(
-    "SELECT PermissionId AS id, Code AS code, Description AS description FROM siem.Permissions ORDER BY PermissionId");
+    "SELECT PermissionId AS id, Code AS [code], Description AS [description] FROM siem.Permissions ORDER BY PermissionId");
   const departments = await query(`
-    SELECT d.DepartmentId AS id, d.Name AS name, d.Location AS location,
-      (SELECT COUNT(*) FROM siem.Users u WHERE u.PrimaryDepartmentId=d.DepartmentId AND u.DeletedAtUtc IS NULL) AS users,
+    SELECT d.DepartmentId AS id, d.Name AS [name], d.Location AS location,
+      (SELECT COUNT(*) FROM siem.Users u WHERE u.PrimaryDepartmentId=d.DepartmentId AND u.DeletedAtUtc IS NULL) AS [users],
       (SELECT COUNT(*) FROM siem.Assets a WHERE a.DepartmentId=d.DepartmentId AND a.DeletedAtUtc IS NULL) AS assets
     FROM siem.Departments d ORDER BY d.DepartmentId`);
   const userDepartmentAccess = await query(
@@ -359,18 +359,18 @@ app.get("/api/rbac", wrap(async (req, res) => {
 }));
 app.get("/api/audit", read(demo.audit, `
   SELECT TOP 500 a.AuditId AS id, u.FullName AS actor, a.EntityType AS entity,
-    a.EntityId AS entityId, a.Action AS action, a.EntryHash AS hash,
+    a.EntityId AS entityId, a.Action AS [action], a.EntryHash AS [hash],
     a.PrevHash AS prevHash, a.CreatedAtUtc AS createdAt
   FROM siem.AuditLog a LEFT JOIN siem.Users u ON u.UserId = a.ActorUserId
   ORDER BY a.AuditId DESC`));
 app.get("/api/outbox", read(demo.outbox, `
-  SELECT TOP 500 OutboxId AS id, Topic AS topic, Status AS status, Attempts AS attempts,
+  SELECT TOP 500 OutboxId AS id, Topic AS topic, Status AS [status], Attempts AS attempts,
     PayloadJson AS payload, NextAttemptAtUtc AS nextAttemptAt, LastError AS lastError,
     CreatedAtUtc AS createdAt, SentAtUtc AS sentAt
   FROM siem.NotificationOutbox ORDER BY OutboxId DESC`));
 app.get("/api/log-sources", read(demo.logSources, `
-  SELECT ls.LogSourceId AS id, ls.SourceType AS type, ls.VendorProduct AS vendor,
-    ls.CollectionMethod AS method, ast.Hostname AS asset, ls.Status AS status,
+  SELECT ls.LogSourceId AS id, ls.SourceType AS [type], ls.VendorProduct AS vendor,
+    ls.CollectionMethod AS [method], ast.Hostname AS asset, ls.Status AS [status],
     ls.EventsPerSecond AS eps, ls.LastEventAtUtc AS lastEventAt
   FROM siem.LogSources ls LEFT JOIN siem.Assets ast ON ast.AssetId = ls.AssetId
   ORDER BY ls.LogSourceId`));
@@ -391,9 +391,9 @@ app.get("/api/system", wrap(async (req, res) => {
     note: "SLA/retention policy edits are admin work (DENY for siem_app); values shown live from policy tables.",
   });
   const [counts] = await query(`
-    SELECT (SELECT COUNT(*) FROM sys.tables WHERE schema_id = SCHEMA_ID('siem')) AS tables,
-      (SELECT COUNT(*) FROM sys.views WHERE schema_id = SCHEMA_ID('siem')) AS views,
-      (SELECT COUNT(*) FROM sys.procedures WHERE schema_id = SCHEMA_ID('siem')) AS procedures,
+    SELECT (SELECT COUNT(*) FROM sys.tables WHERE schema_id = SCHEMA_ID('siem')) AS [tables],
+      (SELECT COUNT(*) FROM sys.views WHERE schema_id = SCHEMA_ID('siem')) AS [views],
+      (SELECT COUNT(*) FROM sys.procedures WHERE schema_id = SCHEMA_ID('siem')) AS [procedures],
       (SELECT COUNT(*) FROM sys.triggers WHERE parent_id IN
         (SELECT object_id FROM sys.tables WHERE schema_id = SCHEMA_ID('siem'))) AS triggers`);
   const sla = await query(`SELECT UPPER(PriorityCode) AS priority, ResponseMinutes AS responseMinutes,
@@ -405,47 +405,47 @@ app.get("/api/system", wrap(async (req, res) => {
     AvgResolutionHours AS avgResolutionHours, AvgResponseMinutes AS avgResponseMinutes
     FROM siem.v_IncidentMttr ORDER BY PriorityCode`);
   const evidence = await query(`SELECT TOP 50 EvidenceId AS id, IncidentId AS incidentId,
-    EvidenceType AS type, FileName AS fileName, SizeBytes AS sizeBytes,
+    EvidenceType AS [type], FileName AS fileName, SizeBytes AS sizeBytes,
     IsLegalHold AS legalHold, CollectedAtUtc AS collectedAt FROM siem.Evidence ORDER BY EvidenceId DESC`);
   const responseActions = await query(`SELECT TOP 50 ActionId AS id, IncidentId AS incidentId,
-    ActionType AS type, Target AS target, Status AS status, Result AS result
+    ActionType AS [type], Target AS target, Status AS [status], Result AS result
     FROM siem.ResponseActions ORDER BY ActionId DESC`);
-  const suppressions = await query(`SELECT TOP 50 s.SuppressionId AS id, r.Name AS rule,
-    ast.Hostname AS asset, s.Reason AS reason, s.ExpiresAtUtc AS expiresAt
+  const suppressions = await query(`SELECT TOP 50 s.SuppressionId AS id, r.Name AS [rule],
+    ast.Hostname AS asset, s.Reason AS [reason], s.ExpiresAtUtc AS expiresAt
     FROM siem.AlertSuppressions s
     LEFT JOIN siem.DetectionRules r ON r.RuleId = s.RuleId
     LEFT JOIN siem.Assets ast ON ast.AssetId = s.AssetId ORDER BY s.SuppressionId DESC`);
   const partitions = await query(`
-    SELECT OBJECT_NAME(p.object_id) AS [table], p.partition_number AS partition,
-      SUM(p.rows) AS rows FROM sys.partitions p
+    SELECT OBJECT_NAME(p.object_id) AS [table], p.partition_number AS [partition],
+      SUM(p.rows) AS [rows] FROM sys.partitions p
     WHERE p.object_id IN (OBJECT_ID('siem.SecurityEvents'), OBJECT_ID('siem.AuditLog'))
       AND p.index_id IN (0,1)
     GROUP BY p.object_id, p.partition_number ORDER BY [table], partition`);
   const [meta] = await query(`
     SELECT (SELECT COUNT(*) FROM sys.indexes i JOIN sys.tables t ON t.object_id=i.object_id
-              WHERE t.schema_id=SCHEMA_ID('siem') AND i.index_id>0) AS indexes,
+              WHERE t.schema_id=SCHEMA_ID('siem') AND i.index_id>0) AS [indexes],
       (SELECT COUNT(*) FROM sys.foreign_keys WHERE schema_id=SCHEMA_ID('siem')) AS foreignKeys,
       (SELECT COUNT(*) FROM sys.check_constraints WHERE schema_id=SCHEMA_ID('siem')) AS checkConstraints,
       (SELECT COUNT(*) FROM sys.security_policies WHERE schema_id=SCHEMA_ID('siem') AND is_enabled=1) AS rlsPolicies`);
   const migrations = await query(
-    "SELECT Version AS version, Name AS name, AppliedAtUtc AS appliedAt FROM siem.SchemaMigrations ORDER BY Version");
+    "SELECT Version AS [version], Name AS [name], AppliedAtUtc AS appliedAt FROM siem.SchemaMigrations ORDER BY Version");
   const severityLevels = await query(
-    "SELECT SeverityId AS id, Code AS code, DisplayName AS displayName, RankOrder AS [rank] FROM siem.SeverityLevels ORDER BY RankOrder");
+    "SELECT SeverityId AS id, Code AS [code], DisplayName AS displayName, RankOrder AS [rank] FROM siem.SeverityLevels ORDER BY RankOrder");
   const departments = await query(
-    "SELECT DepartmentId AS id, Name AS name, Location AS location FROM siem.Departments ORDER BY DepartmentId");
+    "SELECT DepartmentId AS id, Name AS [name], Location AS location FROM siem.Departments ORDER BY DepartmentId");
   const vulnerabilities = await query(`
     SELECT v.VulnerabilityId AS id, v.CveId AS cve, v.Title AS title, v.CvssScore AS cvss,
       s.Code AS severity, v.PublishedDate AS publishedDate,
       (SELECT COUNT(*) FROM siem.AssetVulnerabilities av WHERE av.VulnerabilityId=v.VulnerabilityId AND av.Status='open') AS openAssets
     FROM siem.Vulnerabilities v JOIN siem.SeverityLevels s ON s.SeverityId=v.SeverityId`);
   const assetGroups = await query(`
-    SELECT g.AssetGroupId AS id, g.Name AS name, g.Description AS description,
+    SELECT g.AssetGroupId AS id, g.Name AS [name], g.Description AS [description],
       (SELECT STRING_AGG(ast.Hostname, ', ') FROM siem.AssetGroupMembers m
          JOIN siem.Assets ast ON ast.AssetId=m.AssetId WHERE m.AssetGroupId=g.AssetGroupId) AS members
     FROM siem.AssetGroups g ORDER BY g.AssetGroupId`);
   const batches = await query(`
-    SELECT TOP 50 b.BatchId AS id, b.LogSourceId AS logSourceId, ls.SourceType AS source,
-      b.IdempotencyKey AS idempotencyKey, b.Status AS status, b.EventCount AS eventCount,
+    SELECT TOP 50 b.BatchId AS id, b.LogSourceId AS logSourceId, ls.SourceType AS [source],
+      b.IdempotencyKey AS idempotencyKey, b.Status AS [status], b.EventCount AS eventCount,
       b.RejectedCount AS rejectedCount, b.ReceivedAtUtc AS receivedAt
     FROM siem.IngestionBatches b JOIN siem.LogSources ls ON ls.LogSourceId=b.LogSourceId
     ORDER BY b.BatchId DESC`);
@@ -471,7 +471,7 @@ app.get("/api/incidents/:id", wrap(async (req, res) => {
   }
   const [incident] = await query(incidentsSql("TOP 1").replace("ORDER BY", `WHERE i.IncidentId = @id ORDER BY`), { id });
   if (!incident) return res.status(404).json({ error: "incident not found" });
-  const timeline = await query(`SELECT t.TimelineId AS id, t.ActionType AS action, t.Details AS details, t.MetadataJson AS metadata,
+  const timeline = await query(`SELECT t.TimelineId AS id, t.ActionType AS [action], t.Details AS details, t.MetadataJson AS metadata,
     u.FullName AS actor, t.CreatedAtUtc AS createdAt FROM siem.IncidentTimeline t
     LEFT JOIN siem.Users u ON u.UserId = t.ActorUserId
     WHERE t.IncidentId = @id ORDER BY t.TimelineId`, { id });
@@ -480,21 +480,21 @@ app.get("/api/incidents/:id", wrap(async (req, res) => {
     JOIN siem.Users u ON u.UserId = c.AuthorUserId
     WHERE c.IncidentId = @id ORDER BY c.CommentId`, { id });
   const alerts = await query(`SELECT a.AlertId AS id, a.Title AS title, s.Code AS severity,
-    a.RiskScore AS risk_score, a.Status AS status FROM siem.IncidentAlerts ia
+    a.RiskScore AS risk_score, a.Status AS [status] FROM siem.IncidentAlerts ia
     JOIN siem.Alerts a ON a.AlertId = ia.AlertId
     JOIN siem.SeverityLevels s ON s.SeverityId = a.SeverityId WHERE ia.IncidentId = @id`, { id });
-  const iocs = await query(`SELECT i.IocId AS id, i.IocType AS type, i.IocValue AS value,
+  const iocs = await query(`SELECT i.IocId AS id, i.IocType AS [type], i.IocValue AS [value],
     i.ThreatType AS threat, i.Confidence AS confidence, i.IsActive AS active FROM siem.IncidentIocs ii
     JOIN siem.Iocs i ON i.IocId = ii.IocId WHERE ii.IncidentId = @id`, { id });
-  const actions = await query(`SELECT a.ActionId AS id, a.ActionType AS type, a.Target AS target,
-    a.Status AS status, a.Result AS result, a.RollbackPlan AS rollbackPlan,
+  const actions = await query(`SELECT a.ActionId AS id, a.ActionType AS [type], a.Target AS target,
+    a.Status AS [status], a.Result AS [result], a.RollbackPlan AS rollbackPlan,
     u.FullName AS performedBy, a.PerformedAtUtc AS performedAt
     FROM siem.ResponseActions a LEFT JOIN siem.Users u ON u.UserId = a.PerformedByUserId
     WHERE a.IncidentId = @id ORDER BY a.ActionId`, { id });
   const assets = await query(`SELECT ia.AssetId AS assetId, ast.Hostname AS hostname, ia.Impact AS impact,
-    ast.AssetType AS type, ast.Status AS status FROM siem.IncidentAssets ia
+    ast.AssetType AS [type], ast.Status AS [status] FROM siem.IncidentAssets ia
     JOIN siem.Assets ast ON ast.AssetId = ia.AssetId WHERE ia.IncidentId = @id`, { id });
-  const evidence = await query(`SELECT e.EvidenceId AS id, e.EvidenceType AS type, e.FileName AS fileName,
+  const evidence = await query(`SELECT e.EvidenceId AS id, e.EvidenceType AS [type], e.FileName AS fileName,
     e.StoragePath AS storagePath, e.Sha256Hash AS sha256, e.SizeBytes AS sizeBytes,
     e.IsLegalHold AS legalHold, u.FullName AS collectedBy, e.CollectedAtUtc AS collectedAt
     FROM siem.Evidence e JOIN siem.Users u ON u.UserId = e.CollectedByUserId
@@ -701,9 +701,9 @@ app.get("/api/alerts/:id", wrap(async (req, res) => {
       cu.FullName AS closedBy, a.RuleId AS ruleId, a.RuleVersion AS ruleVersion, a.AssetId AS assetId
     FROM siem.Alerts a LEFT JOIN siem.Departments d ON d.DepartmentId=a.DepartmentId
     LEFT JOIN siem.Users cu ON cu.UserId=a.ClosedByUserId WHERE a.AlertId=@id`, { id });
-  const events = await query(`SELECT e.EventId AS id, ls.SourceType AS source, e.EventType AS event_type,
+  const events = await query(`SELECT e.EventId AS id, ls.SourceType AS [source], e.EventType AS event_type,
       e.Outcome AS outcome, s.Code AS severity, ast.Hostname AS asset, e.Username AS username,
-      e.SourceIp AS source_ip, e.Message AS message, e.EventTimeUtc AS eventTimeAt
+      e.SourceIp AS source_ip, e.Message AS [message], e.EventTimeUtc AS eventTimeAt
     FROM siem.AlertEvents ae
     JOIN siem.SecurityEvents e ON e.EventTimeUtc=ae.EventTimeUtc AND e.EventId=ae.EventId
     JOIN siem.LogSources ls ON ls.LogSourceId=e.LogSourceId
@@ -711,8 +711,8 @@ app.get("/api/alerts/:id", wrap(async (req, res) => {
     LEFT JOIN siem.Assets ast ON ast.AssetId=e.AssetId
     WHERE ae.AlertId=@id ORDER BY e.EventTimeUtc`, { id });
   const [link] = await query("SELECT IncidentId AS incidentId FROM siem.IncidentAlerts WHERE AlertId=@id", { id });
-  const suppressions = await query(`SELECT sup.SuppressionId AS id, r.Name AS rule, ast.Hostname AS asset,
-      sup.Reason AS reason, sup.ExpiresAtUtc AS expiresAt
+  const suppressions = await query(`SELECT sup.SuppressionId AS id, r.Name AS [rule], ast.Hostname AS asset,
+      sup.Reason AS [reason], sup.ExpiresAtUtc AS expiresAt
     FROM siem.AlertSuppressions sup
     LEFT JOIN siem.DetectionRules r ON r.RuleId=sup.RuleId
     LEFT JOIN siem.Assets ast ON ast.AssetId=sup.AssetId
@@ -734,9 +734,9 @@ app.get("/api/assets/:id", wrap(async (req, res) => {
       incidents: demo.incidents.filter(i => i.asset === asset.hostname),
       events: demo.events.filter(e => e.asset === asset.hostname) });
   }
-  const [asset] = await query(`SELECT a.AssetId AS id, a.Hostname AS hostname, a.AssetType AS type,
-      a.OperatingSystem AS os, d.Name AS department, u.FullName AS owner,
-      ar.Criticality AS severity, a.Status AS status, a.IsInternetFacing AS internet_facing,
+  const [asset] = await query(`SELECT a.AssetId AS id, a.Hostname AS hostname, a.AssetType AS [type],
+      a.OperatingSystem AS os, d.Name AS department, u.FullName AS [owner],
+      ar.Criticality AS severity, a.Status AS [status], a.IsInternetFacing AS internet_facing,
       a.DataClassification AS classification, a.AttributesJson AS attributes,
       ar.OpenAlerts AS openAlerts, ar.OpenIncidents AS openIncidents,
       ar.OpenVulnerabilities AS openVulnerabilities, ar.HighestAlertRisk AS highestRisk
@@ -748,23 +748,23 @@ app.get("/api/assets/:id", wrap(async (req, res) => {
   const ipHistory = await query(`SELECT AssetIpId AS id, IpAddress AS ip, IsPrimary AS [primary],
       ValidFromUtc AS validFrom, ValidToUtc AS validTo, Source AS source
     FROM siem.AssetIpHistory WHERE AssetId=@id ORDER BY ValidFromUtc DESC`, { id });
-  const groups = await query(`SELECT g.AssetGroupId AS id, g.Name AS name, g.Description AS description
+  const groups = await query(`SELECT g.AssetGroupId AS id, g.Name AS [name], g.Description AS description
     FROM siem.AssetGroupMembers m JOIN siem.AssetGroups g ON g.AssetGroupId=m.AssetGroupId
     WHERE m.AssetId=@id`, { id });
   const vulnerabilities = await query(`SELECT v.VulnerabilityId AS id, v.CveId AS cve, v.Title AS title,
-      v.CvssScore AS cvss, s.Code AS severity, av.Status AS status, av.DetectedAtUtc AS detectedAt,
+      v.CvssScore AS cvss, s.Code AS severity, av.Status AS [status], av.DetectedAtUtc AS detectedAt,
       av.PatchedAtUtc AS patchedAt
     FROM siem.AssetVulnerabilities av
     JOIN siem.Vulnerabilities v ON v.VulnerabilityId=av.VulnerabilityId
     JOIN siem.SeverityLevels s ON s.SeverityId=v.SeverityId WHERE av.AssetId=@id`, { id });
   const alerts = await query(alertsSql("TOP 20").replace("ORDER BY", "WHERE a.AssetId=@id ORDER BY"), { id });
   const incidents = await query(`SELECT i.IncidentId AS id, i.IncidentNumber AS number, i.Title AS title,
-      UPPER(i.PriorityCode) AS priority, i.Status AS status, ia.Impact AS impact
+      UPPER(i.PriorityCode) AS priority, i.Status AS [status], ia.Impact AS impact
     FROM siem.IncidentAssets ia JOIN siem.Incidents i ON i.IncidentId=ia.IncidentId
     WHERE ia.AssetId=@id ORDER BY i.IncidentId DESC`, { id });
-  const events = await query(`SELECT TOP 20 e.EventId AS id, ls.SourceType AS source,
+  const events = await query(`SELECT TOP 20 e.EventId AS id, ls.SourceType AS [source],
       e.EventType AS event_type, e.Outcome AS outcome, s.Code AS severity,
-      e.Username AS username, e.SourceIp AS source_ip, e.Message AS message, e.EventTimeUtc AS eventTimeAt
+      e.Username AS username, e.SourceIp AS source_ip, e.Message AS [message], e.EventTimeUtc AS eventTimeAt
     FROM siem.SecurityEvents e JOIN siem.LogSources ls ON ls.LogSourceId=e.LogSourceId
     JOIN siem.SeverityLevels s ON s.SeverityId=e.SeverityId
     WHERE e.AssetId=@id ORDER BY e.EventTimeUtc DESC`, { id });
@@ -780,23 +780,23 @@ app.get("/api/rules/:id", wrap(async (req, res) => {
       suppressions: demo.suppressions.filter(x => x.ruleId === id),
       alerts: demo.alerts.filter(a => a.rule_name === rule.name) });
   }
-  const [rule] = await query(`SELECT r.RuleId AS id, r.Name AS name, r.Description AS description,
-      s.Code AS severity, r.IsEnabled AS enabled, r.CurrentVersion AS version,
+  const [rule] = await query(`SELECT r.RuleId AS id, r.Name AS [name], r.Description AS [description],
+      s.Code AS severity, r.IsEnabled AS enabled, r.CurrentVersion AS [version],
       u.FullName AS createdBy, r.CreatedAtUtc AS createdAt, r.UpdatedAtUtc AS updatedAt
     FROM siem.DetectionRules r JOIN siem.SeverityLevels s ON s.SeverityId=r.SeverityId
     LEFT JOIN siem.Users u ON u.UserId=r.CreatedByUserId
     WHERE r.RuleId=@id AND r.DeletedAtUtc IS NULL`, { id });
   if (!rule) return res.status(404).json({ error: "rule not found" });
-  const versions = await query(`SELECT v.RuleVersion AS version, v.QueryLogic AS queryLogic,
+  const versions = await query(`SELECT v.RuleVersion AS [version], v.QueryLogic AS queryLogic,
       v.ThresholdJson AS threshold, v.ChangeReason AS changeReason,
       u.FullName AS createdBy, v.CreatedAtUtc AS createdAt
     FROM siem.DetectionRuleVersions v LEFT JOIN siem.Users u ON u.UserId=v.CreatedByUserId
     WHERE v.RuleId=@id ORDER BY v.RuleVersion DESC`, { id });
-  const mitre = await query(`SELECT t.TechniqueId AS techniqueId, t.Name AS name, t.Tactic AS tactic
+  const mitre = await query(`SELECT t.TechniqueId AS techniqueId, t.Name AS [name], t.Tactic AS tactic
     FROM siem.RuleTechniques rt JOIN siem.MitreTechniques t ON t.TechniqueId=rt.TechniqueId
     WHERE rt.RuleId=@id`, { id });
-  const suppressions = await query(`SELECT sup.SuppressionId AS id, r.Name AS rule, ast.Hostname AS asset,
-      sup.AssetId AS assetId, sup.Reason AS reason, sup.ExpiresAtUtc AS expiresAt,
+  const suppressions = await query(`SELECT sup.SuppressionId AS id, r.Name AS [rule], ast.Hostname AS asset,
+      sup.AssetId AS assetId, sup.Reason AS [reason], sup.ExpiresAtUtc AS expiresAt,
       u.FullName AS createdBy
     FROM siem.AlertSuppressions sup
     LEFT JOIN siem.DetectionRules r ON r.RuleId=sup.RuleId
@@ -814,8 +814,8 @@ app.get("/api/iocs/:id", wrap(async (req, res) => {
     return res.json({ ioc, sightings: demo.sightings.filter(x => x.iocId === id),
       incidents: demo.incidents.filter(i => demo.incidentIocs.some(x => x.iocId===id && x.incidentId===i.id)) });
   }
-  const [ioc] = await query(`SELECT IocId AS id, IocType AS type, IocValue AS value,
-      ThreatType AS threat, Confidence AS confidence, Source AS source, IsActive AS active,
+  const [ioc] = await query(`SELECT IocId AS id, IocType AS [type], IocValue AS [value],
+      ThreatType AS threat, Confidence AS confidence, Source AS [source], IsActive AS active,
       FirstSeenAtUtc AS firstSeenAt, LastSeenAtUtc AS lastSeenAt, ExpiresAtUtc AS expiresAt
     FROM siem.Iocs WHERE IocId=@id`, { id });
   if (!ioc) return res.status(404).json({ error: "ioc not found" });
@@ -830,12 +830,12 @@ app.get("/api/iocs/:id", wrap(async (req, res) => {
   res.json({ ioc, sightings, incidents });
 }));
 app.get("/api/departments", read(demo.departments, `
-  SELECT d.DepartmentId AS id, d.Name AS name, d.Location AS location,
-    (SELECT COUNT(*) FROM siem.Users u WHERE u.PrimaryDepartmentId=d.DepartmentId AND u.DeletedAtUtc IS NULL) AS users,
+  SELECT d.DepartmentId AS id, d.Name AS [name], d.Location AS location,
+    (SELECT COUNT(*) FROM siem.Users u WHERE u.PrimaryDepartmentId=d.DepartmentId AND u.DeletedAtUtc IS NULL) AS [users],
     (SELECT COUNT(*) FROM siem.Assets a WHERE a.DepartmentId=d.DepartmentId AND a.DeletedAtUtc IS NULL) AS assets
   FROM siem.Departments d ORDER BY d.DepartmentId`));
 app.get("/api/mitre", read(demo.mitre, `
-  SELECT t.TechniqueId AS techniqueId, t.Name AS name, t.Tactic AS tactic,
+  SELECT t.TechniqueId AS techniqueId, t.Name AS [name], t.Tactic AS tactic,
     (SELECT COUNT(*) FROM siem.RuleTechniques rt WHERE rt.TechniqueId=t.TechniqueId) AS rules
   FROM siem.MitreTechniques t ORDER BY t.Tactic, t.TechniqueId`));
 app.get("/api/vulnerabilities", read(demo.vulnerabilities, `
@@ -845,13 +845,13 @@ app.get("/api/vulnerabilities", read(demo.vulnerabilities, `
   FROM siem.Vulnerabilities v JOIN siem.SeverityLevels s ON s.SeverityId=v.SeverityId
   ORDER BY v.CvssScore DESC`));
 app.get("/api/asset-groups", read(demo.assetGroups, `
-  SELECT g.AssetGroupId AS id, g.Name AS name, g.Description AS description,
+  SELECT g.AssetGroupId AS id, g.Name AS [name], g.Description AS [description],
     (SELECT STRING_AGG(ast.Hostname, ', ') FROM siem.AssetGroupMembers m
        JOIN siem.Assets ast ON ast.AssetId=m.AssetId WHERE m.AssetGroupId=g.AssetGroupId) AS members
   FROM siem.AssetGroups g ORDER BY g.AssetGroupId`));
 app.get("/api/suppressions", read(demo.suppressions, `
-  SELECT sup.SuppressionId AS id, sup.RuleId AS ruleId, r.Name AS rule,
-    sup.AssetId AS assetId, ast.Hostname AS asset, sup.Reason AS reason,
+  SELECT sup.SuppressionId AS id, sup.RuleId AS ruleId, r.Name AS [rule],
+    sup.AssetId AS assetId, ast.Hostname AS asset, sup.Reason AS [reason],
     sup.ExpiresAtUtc AS expiresAt, u.FullName AS createdBy,
     CAST(CASE WHEN sup.ExpiresAtUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END AS bit) AS active
   FROM siem.AlertSuppressions sup
@@ -859,8 +859,8 @@ app.get("/api/suppressions", read(demo.suppressions, `
   LEFT JOIN siem.Assets ast ON ast.AssetId=sup.AssetId
   JOIN siem.Users u ON u.UserId=sup.CreatedByUserId ORDER BY sup.SuppressionId DESC`));
 app.get("/api/ingestion-batches", read(demo.batches, `
-  SELECT TOP 100 b.BatchId AS id, b.LogSourceId AS logSourceId, ls.SourceType AS source,
-    b.IdempotencyKey AS idempotencyKey, b.Status AS status, b.EventCount AS eventCount,
+  SELECT TOP 100 b.BatchId AS id, b.LogSourceId AS logSourceId, ls.SourceType AS [source],
+    b.IdempotencyKey AS idempotencyKey, b.Status AS [status], b.EventCount AS eventCount,
     b.RejectedCount AS rejectedCount, b.ReceivedAtUtc AS receivedAt
   FROM siem.IngestionBatches b JOIN siem.LogSources ls ON ls.LogSourceId=b.LogSourceId
   ORDER BY b.BatchId DESC`));
@@ -874,20 +874,20 @@ app.get("/api/policies", wrap(async (req, res) => {
   const retention = await query(`SELECT DataClass AS dataClass, HotDays AS hotDays,
     ArchiveDays AS archiveDays, LegalBasis AS legalBasis FROM siem.RetentionPolicies`);
   const severityLevels = await query(
-    "SELECT SeverityId AS id, Code AS code, DisplayName AS displayName, RankOrder AS [rank] FROM siem.SeverityLevels ORDER BY RankOrder");
+    "SELECT SeverityId AS id, Code AS [code], DisplayName AS displayName, RankOrder AS [rank] FROM siem.SeverityLevels ORDER BY RankOrder");
   res.json({ sla, retention, severityLevels, editable: false,
     note: "SLA/retention edits are admin work (DENY for siem_app) — change them in SSMS as admin." });
 }));
 app.get("/api/evidence", read(demo.evidence, `
-  SELECT e.EvidenceId AS id, e.IncidentId AS incidentId, e.EvidenceType AS type,
+  SELECT e.EvidenceId AS id, e.IncidentId AS incidentId, e.EvidenceType AS [type],
     e.FileName AS fileName, e.StoragePath AS storagePath, e.Sha256Hash AS sha256,
     e.SizeBytes AS sizeBytes, e.IsLegalHold AS legalHold,
     u.FullName AS collectedBy, e.CollectedAtUtc AS collectedAt
   FROM siem.Evidence e JOIN siem.Users u ON u.UserId=e.CollectedByUserId
   ORDER BY e.EvidenceId DESC`));
 app.get("/api/response-actions", read(demo.responseActions, `
-  SELECT a.ActionId AS id, a.IncidentId AS incidentId, a.ActionType AS type, a.Target AS target,
-    a.Status AS status, a.Result AS result, a.RollbackPlan AS rollbackPlan,
+  SELECT a.ActionId AS id, a.IncidentId AS incidentId, a.ActionType AS [type], a.Target AS target,
+    a.Status AS [status], a.Result AS [result], a.RollbackPlan AS rollbackPlan,
     u.FullName AS performedBy, a.PerformedAtUtc AS performedAt
   FROM siem.ResponseActions a LEFT JOIN siem.Users u ON u.UserId=a.PerformedByUserId
   ORDER BY a.ActionId DESC`));
@@ -1298,7 +1298,7 @@ app.post("/api/simulate", wrap(async (req, res) => {
     { rule: s.rule, asset: s.asset, sourceType: s.sourceType });
   if (!ids || !ids.assetId || !ids.logSourceId)
     return res.status(409).json({ error: "seed data not found — run database/sql-server/02-seed.sql against SIEM_DB first" });
-  const [sup] = await query(`SELECT TOP 1 SuppressionId AS id, Reason AS reason,
+  const [sup] = await query(`SELECT TOP 1 SuppressionId AS id, Reason AS [reason],
       ExpiresAtUtc AS expiresAt FROM siem.AlertSuppressions
     WHERE ExpiresAtUtc > SYSUTCDATETIME() AND (RuleId=@ruleId OR AssetId=@assetId)`,
     { ruleId: ids.ruleId, assetId: ids.assetId });
