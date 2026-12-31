@@ -6,6 +6,12 @@ EXEC sys.sp_set_session_context @key = N'UserId', @value = 1;
 EXEC sys.sp_set_session_context @key = N'IsAdmin', @value = 1;
 GO
 
+-- Safety guard: these scripts target SIEM_DB only. Running them in the
+-- wrong database (e.g. master or a lab DB) must fail loudly, not half-install.
+IF DB_NAME() <> N'SIEM_DB'
+    THROW 50030, 'Wrong database: run 00-create-database.sql first, then run this script in SIEM_DB.', 1;
+GO
+
 -- 1. Open alert queue, highest risk first (filtered covering index)
 SELECT AlertId, Title, Severity, RiskScore, RiskBand, Status, OccurrenceCount,
        Hostname, AssignedAnalyst, FirstSeenAtUtc, LastSeenAtUtc
@@ -67,9 +73,13 @@ SELECT PriorityCode, ClosedIncidents, AvgResolutionHours, AvgResponseMinutes
 FROM siem.v_IncidentMttr ORDER BY PriorityCode;
 
 -- 11. Temporal: what did this asset look like yesterday?
+-- (relative date: FOR SYSTEM_TIME AS OF needs a literal, so build it dynamically)
+DECLARE @AsOf datetime2(3) = DATEADD(day, -1, SYSUTCDATETIME());
+DECLARE @TemporalSql nvarchar(max) = N'
 SELECT AssetId, Hostname, Status, SeverityId, ValidFromUtc, ValidToUtc
-FROM siem.Assets FOR SYSTEM_TIME AS OF '2026-12-29T00:00:00'
-WHERE AssetId = 2;
+FROM siem.Assets FOR SYSTEM_TIME AS OF ''' + CONVERT(varchar(30), @AsOf, 126) + N'''
+WHERE AssetId = 2;';
+EXEC sys.sp_executesql @TemporalSql;
 
 -- 12. JSON extraction through the persisted computed column + its index
 SELECT EventTimeUtc, EventType, NormalizedAction, Message

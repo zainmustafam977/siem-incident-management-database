@@ -4,8 +4,14 @@ SET NOCOUNT ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 SET XACT_ABORT ON;
-EXEC sys.sp_set_session_context @key = N'UserId', @value = 1;
+EXEC sys.sp_set_session_context @key = N'UserId', @value = 4;  -- Bilal Hussain, seeded Admin (UserRoles below)
 EXEC sys.sp_set_session_context @key = N'IsAdmin', @value = 1;
+GO
+
+-- Safety guard: these scripts target SIEM_DB only. Running them in the
+-- wrong database (e.g. master or a lab DB) must fail loudly, not half-install.
+IF DB_NAME() <> N'SIEM_DB'
+    THROW 50030, 'Wrong database: run 00-create-database.sql first, then run this script in SIEM_DB.', 1;
 GO
 
 BEGIN TRANSACTION;
@@ -45,6 +51,8 @@ SELECT 3, PermissionId FROM siem.Permissions
 WHERE Code IN ('alert:view','alert:triage','incident:create','incident:assign','incident:close','evidence:collect');
 INSERT siem.RolePermissions (RoleId, PermissionId)
 SELECT 4, PermissionId FROM siem.Permissions WHERE Code IN ('alert:view','audit:view');
+INSERT siem.RolePermissions (RoleId, PermissionId)
+SELECT 5, PermissionId FROM siem.Permissions WHERE Code IN ('alert:view');  -- Viewer: minimal read-only
 
 SET IDENTITY_INSERT siem.Users ON;
 INSERT siem.Users (UserId, FullName, Email, PrimaryDepartmentId) VALUES
@@ -198,6 +206,14 @@ SET IDENTITY_INSERT siem.Evidence OFF;
 INSERT siem.EvidenceCustody (EvidenceId, FromUserId, ToUserId, Purpose)
 VALUES (1,3,1,N'Handed to incident manager for review');
 COMMIT TRANSACTION;
+GO
+
+/* Stamp log-source freshness from the seeded events. */
+UPDATE ls SET LastEventAtUtc = e.LastEvent
+FROM siem.LogSources ls
+JOIN (SELECT LogSourceId, MAX(EventTimeUtc) AS LastEvent
+      FROM siem.SecurityEvents GROUP BY LogSourceId) e
+  ON e.LogSourceId = ls.LogSourceId;
 GO
 
 PRINT 'Seed complete. Try: SELECT * FROM siem.v_OpenAlertQueue ORDER BY RiskScore DESC;';

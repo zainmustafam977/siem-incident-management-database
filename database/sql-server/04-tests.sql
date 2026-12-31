@@ -201,3 +201,9 @@ DROP TABLE #Chain;
 IF @Failures = 0 PRINT 'ALL TESTS PASSED';
 ELSE PRINT CONVERT(varchar(10), @Failures) + ' TEST(S) FAILED';
 GO
+
+-- Safety guard: these scripts target SIEM_DB only. Running them in the
+-- wrong database (e.g. master or a lab DB) must fail loudly, not half-install.
+IF DB_NAME() <> N'SIEM_DB'
+    THROW 50030, 'Wrong database: run 00-create-database.sql first, then run this script in SIEM_DB.', 1;
+GO

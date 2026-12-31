@@ -7,6 +7,12 @@ SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
 
+-- Safety guard: these scripts target SIEM_DB only. Running them in the
+-- wrong database (e.g. master or a lab DB) must fail loudly, not half-install.
+IF DB_NAME() <> N'SIEM_DB'
+    THROW 50030, 'Wrong database: run 00-create-database.sql first, then run this script in SIEM_DB.', 1;
+GO
+
 /* ----------------------------------------------------------------------------
    1. LEDGER (SQL Server 2022+): engine-level tamper evidence.
    An append-only ledger table cannot be updated/deleted even by a DBA, and

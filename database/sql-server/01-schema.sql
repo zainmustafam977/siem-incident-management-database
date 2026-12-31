@@ -45,6 +45,12 @@ SET ANSI_NULLS ON;
 SET XACT_ABORT ON;
 GO
 
+-- Safety guard: these scripts target SIEM_DB only. Running them in the
+-- wrong database (e.g. master or a lab DB) must fail loudly, not half-install.
+IF DB_NAME() <> N'SIEM_DB'
+    THROW 50030, 'Wrong database: run 00-create-database.sql first, then run this script in SIEM_DB.', 1;
+GO
+
 IF SCHEMA_ID(N'siem') IS NULL EXEC (N'CREATE SCHEMA siem');
 IF SCHEMA_ID(N'rls')  IS NULL EXEC (N'CREATE SCHEMA rls');
 GO
@@ -1553,7 +1559,10 @@ GO
 
 /* Create or refresh an alert by fingerprint: a repeat firing increments
    OccurrenceCount on the live alert instead of flooding the queue.
-   DepartmentId is backfilled from the asset so RLS scoping is always set. */
+   DepartmentId is backfilled from the asset so RLS scoping is always set.
+   NOTE: alert suppressions are checked by the caller (console simulator)
+   before calling this procedure; the procedure itself does not enforce
+   suppressions, so direct SQL callers must check AlertSuppressions first. */
 CREATE PROCEDURE siem.usp_CreateAlert
     @RuleId bigint = NULL,
     @RuleVersion int = NULL,
@@ -1616,7 +1625,11 @@ BEGIN
     SET XACT_ABORT ON;
     UPDATE siem.Incidents
     SET Status = @NewStatus,
-        RootCause = ISNULL(@RootCause, RootCause)
+        RootCause = ISNULL(@RootCause, RootCause),
+        -- CK_Incidents_ClosedConsistency: closed requires ClosedAtUtc,
+        -- every other status (incl. reopened) requires it NULL.
+        ClosedAtUtc = CASE WHEN @NewStatus = 'closed'
+                           THEN ISNULL(ClosedAtUtc, SYSUTCDATETIME()) ELSE NULL END
     WHERE IncidentId = @IncidentId
       AND (@ExpectedRowVer IS NULL OR RowVer = @ExpectedRowVer);
     IF @@ROWCOUNT = 0
@@ -1818,6 +1831,11 @@ GRANT EXECUTE ON siem.usp_IngestEvent TO siem_app, siem_ingestor;
 GRANT EXECUTE ON siem.usp_VerifyAuditChain TO siem_app, siem_auditor;
 
 GRANT SELECT ON SCHEMA::siem TO siem_readonly, siem_auditor;
+/* Catalog visibility: without VIEW DEFINITION, sys.* counts (RLS policies,
+   indexes, triggers) silently under-report for the app login. */
+GRANT VIEW DEFINITION ON SCHEMA::siem TO siem_app, siem_readonly, siem_auditor;
+/* Chain of custody is append-only like the audit log. */
+DENY UPDATE, DELETE ON siem.EvidenceCustody TO siem_app;
 GRANT INSERT ON siem.SecurityEvents TO siem_ingestor;
 GRANT INSERT ON siem.IngestionBatches TO siem_ingestor;
 GRANT SELECT, UPDATE ON siem.LogSources TO siem_ingestor;
