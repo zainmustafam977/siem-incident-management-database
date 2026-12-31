@@ -68,7 +68,7 @@ para("Detailed ERD Analysis", 22, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, co
 para("Structural analysis of the finalized Microsoft SQL Server schema — every number below "
      "is computed directly from 01-schema.sql", 10.5, italic=True,
      align=WD_ALIGN_PARAGRAPH.CENTER, color=GREY, after=4)
-para("Muhammad Zain (F2023266257) · Ghulam Abbas (F2023266690) · Supervisor: Shahzaib Mushtaq Shah",
+para("Muhammad Zain (F2023266257) · Ghulam Abbas (F2023266690) · Supervisor: Sir Shahzaib Mushtaq Shah",
      10, align=WD_ALIGN_PARAGRAPH.CENTER, color=GREY, after=8)
 
 heading("1. Overview Metrics")

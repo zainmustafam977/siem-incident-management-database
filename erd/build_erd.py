@@ -144,7 +144,7 @@ ax.text(TOTAL_W / 2, 1.75, "Detailed Entity–Relationship Diagram  ·  Microsof
         "40 tables · 65 foreign keys · 83 check constraints",
         ha="center", fontsize=15.5, color="#33506e")
 ax.text(TOTAL_W / 2, 2.45, "Muhammad Zain (F2023266257)  ·  Ghulam Abbas (F2023266690)  ·  "
-        "Supervisor: Shahzaib Mushtaq Shah",
+        "Supervisor: Sir Shahzaib Mushtaq Shah",
         ha="center", fontsize=13.5, color="#5a7186")
 TITLE_OFFSET = 3.2
 
