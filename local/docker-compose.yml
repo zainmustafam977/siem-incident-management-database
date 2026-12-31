@@ -32,7 +32,6 @@ services:
     entrypoint: >
       bash -c "
       SQLCMD='/opt/mssql-tools18/bin/sqlcmd -S db -U sa -C -b';
-      $$SQLCMD -P \"$$MSSQL_SA_PASSWORD\" -Q \"IF DB_ID('SIEM_APP') IS NULL CREATE DATABASE SIEM_APP;\";
       EXISTS=$$($$SQLCMD -P \"$$MSSQL_SA_PASSWORD\" -h -1 -W -Q \"SET NOCOUNT ON; SELECT CASE WHEN DB_ID('SIEM_DB') IS NULL THEN 0 WHEN OBJECT_ID('SIEM_DB.siem.SchemaMigrations','U') IS NULL THEN 0 ELSE 1 END;\");
       if [ \"$$EXISTS\" = '1' ]; then echo 'SIEM_DB already installed, skipping schema + seed';
       else
@@ -56,7 +55,7 @@ services:
     environment:
       PORT: "3000"
       DB_SERVER: "db"
-      DB_NAME: "SIEM_APP"
+      DB_NAME: "SIEM_DB"
       DB_USER: "sa"
       DB_PASSWORD: "${MSSQL_SA_PASSWORD:-SiemLocal!2026}"
       DB_ENCRYPT: "false"

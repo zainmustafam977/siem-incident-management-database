@@ -8,15 +8,36 @@ Everything runs on your own machine — no cloud account, no hosting bill.
 |---|---|
 | SIEM console (frontend + API) | http://localhost:3000 |
 | API health | http://localhost:3000/api/health |
-| SQL Server 2022 (Developer) | `localhost,1433` |
-| Full 40-table schema database | `SIEM_DB` (schema + seed auto-installed) |
-| App core-tables database | `SIEM_APP` (auto-created by the backend) |
+| SQL Server (Developer) | `localhost,1433` |
+| Full 40-table schema database | `SIEM_DB` (schema + seed) |
 
-## Prerequisite
+The local console is at parity with the Muse Space — Overview, Alerts,
+Incidents, Ingestion, Assets, Rules & MITRE, IOCs, Access/RBAC, Audit Chain
+and System tabs — and every tab reads the **real `SIEM_DB` schema** (views
+`v_OpenAlertQueue`, `v_OpenIncidents`, `v_AssetRisk`, `v_AnalystWorkload`,
+`v_IncidentMttr`). Mutations go through the schema's stored procedures
+(`usp_IngestEvent`, `usp_CreateAlert`, `usp_CreateIncidentFromAlerts`,
+`usp_TransitionIncident`, `usp_AssignIncident`, `usp_VerifyAuditChain`), so
+state machines, SLA triggers, timeline/outbox writes and the hash-chained
+audit all behave exactly as designed.
 
-Docker Desktop (free): https://www.docker.com/products/docker-desktop/
+> **Migration note:** earlier versions of the console used a separate
+> 5-core-table `SIEM_APP` database. That is retired. `DB_NAME` now defaults
+> to `SIEM_DB`; a legacy `DB_NAME=SIEM_APP` is automatically migrated to
+> `SIEM_DB` at startup (logged). The old API paths (`/api/alerts`,
+> `/api/incidents`, `/api/events`, `/api/assets`, `/api/dashboard`,
+> `/api/simulate`, status/transition posts) keep working with expanded
+> fields. `local/seed-console.sql` was for the retired `SIEM_APP` tables and
+> is no longer needed — the console story comes from
+> `database/sql-server/02-seed.sql` in `SIEM_DB`.
 
-## Start (one command)
+Demo rule (unchanged): demo data is shown **only** while no database is
+available. Whenever the database is connected, all data comes from `SIEM_DB`
+and nothing demo is ever written into it.
+
+## Option A — Docker (one command)
+
+Prerequisite: Docker Desktop (free): https://www.docker.com/products/docker-desktop/
 
 Windows PowerShell, from this `local/` folder:
 
@@ -31,41 +52,92 @@ cd local
 docker compose up --build
 ```
 
-First run downloads the SQL Server and Node images (a few minutes).
-Then open http://localhost:3000.
+First run downloads the SQL Server and Node images (a few minutes). The
+`db-init` service installs the full schema + seed into `SIEM_DB`, then the
+app connects to it. Open http://localhost:3000.
 
-## Login for SSMS / Azure Data Studio
+SSMS / Azure Data Studio login: server `localhost,1433`, user `sa`,
+password `SiemLocal!2026` (local-only default — change it in
+`docker-compose.yml` via the `MSSQL_SA_PASSWORD` environment variable).
 
-- Server: `localhost,1433`
-- User: `sa`
-- Password: `SiemLocal!2026` (local-only default — change it in
-  `docker-compose.yml` via the `MSSQL_SA_PASSWORD` environment variable)
-
-## Verify the full schema
-
-```sql
-USE SIEM_DB;
-SELECT COUNT(*) AS tables_count FROM sys.tables;   -- 41 incl. temporal history
-```
-
-Run `database/sql-server/04-tests.sql` against `SIEM_DB` — it must end with
-`ALL TESTS PASSED`.
-
-## Stop / reset
+Stop / reset:
 
 ```bash
 docker compose down          # stop, keep data
 docker compose down -v       # stop and delete the database volume
 ```
 
-## No Docker? Run the app alone (demo data)
+## Option B — Existing local SQL Server + SSMS (no Docker)
+
+1. In SSMS, run against your local instance, in order:
+   `database/sql-server/00-create-database.sql`, `01-schema.sql`,
+   `02-seed.sql` (creates and populates `SIEM_DB`). Optionally verify with
+   `04-tests.sql` — it must end with `ALL TESTS PASSED`.
+2. Give the console login access to `SIEM_DB` — **run this once in SSMS**
+   (adjust the login name if yours differs; the schema already created the
+   least-privilege `siem_app` role with exactly the grants the console
+   needs, including procedure EXECUTE and the append-only DENYs):
+
+   ```sql
+   USE SIEM_DB;
+   GO
+   IF DATABASE_PRINCIPAL_ID(N'siem_console') IS NULL
+       CREATE USER siem_console FOR LOGIN siem_console;
+   ALTER ROLE siem_app ADD MEMBER siem_console;
+   GO
+   ```
+
+   Do **not** make the console login `db_owner`: owners bypass row-level
+   security. The backend sets `SESSION_CONTEXT` (`UserId`, `IsAdmin=1`) on
+   every batch so RLS predicates, audit actor and timeline actor work.
+3. Make sure SQL Server accepts TCP + SQL logins (the two usual blockers):
+   - SQL Server Configuration Manager → Protocols for MSSQLSERVER →
+     **TCP/IP: Enable**, then restart the SQL Server service.
+   - SSMS → server Properties → Security → **SQL Server and Windows
+     Authentication mode**, then restart the service.
+4. Run the backend (Node 18+):
+
+   ```powershell
+   cd backend
+   npm install
+   $env:DB_SERVER="localhost"; $env:DB_NAME="SIEM_DB"
+   $env:DB_USER="siem_console"; $env:DB_PASSWORD="<your-password>"
+   $env:DB_ENCRYPT="false"
+   npm start
+   ```
+
+   Bash equivalent:
+
+   ```bash
+   cd backend && npm install
+   DB_SERVER=localhost DB_NAME=SIEM_DB DB_USER=siem_console \
+   DB_PASSWORD=<your-password> DB_ENCRYPT=false npm start
+   ```
+
+5. Open http://localhost:3000 — the badge must read
+   **"SQL Server connected · SIEM_DB"** and the tabs must show the seeded
+   P1 malware / P2 brute-force story. If the badge says demo, the backend
+   log line says why (connection, login, permission or missing schema) and
+   it retries every 15 seconds.
+
+Environment variables are unchanged: `DB_SERVER`, `DB_NAME` (default
+`SIEM_DB`), `DB_USER`, `DB_PASSWORD`, `DB_ENCRYPT`, optional `DB_PORT`,
+`PORT`, and `SIEM_USER_ID` (audit/timeline actor, default `1`).
+
+## Verify the full schema
+
+```sql
+USE SIEM_DB;
+SELECT COUNT(*) AS tables_count FROM sys.tables;   -- 41 incl. temporal history
+SELECT * FROM siem.v_OpenIncidents;
+EXEC siem.usp_VerifyAuditChain;                    -- BrokenEntries = 0
+```
+
+## No database at all? Demo mode
 
 ```bash
 cd backend && npm install && npm start   # http://localhost:3000
 ```
 
-Point it at an existing local SQL Server instead:
-
-```bash
-DB_SERVER=localhost DB_NAME=SIEM_APP DB_USER=sa DB_PASSWORD=<your-password> npm start
-```
+Without `DB_SERVER` the console serves the in-memory demo story only, and
+switches to real data automatically once a database becomes available.
