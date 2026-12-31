@@ -717,8 +717,8 @@ app.post("/api/audit/verify", wrap(async (req, res) => {
   if (!isReady())
     return res.json({ source: "demo", checkedEntries: demo.audit.length, brokenEntries: 0, intact: true });
   const [row] = await query("EXEC siem.usp_VerifyAuditChain");
-  res.json({ source: dbType(), checkedEntries: row.CheckedEntries,
-    brokenEntries: row.BrokenEntries, intact: row.BrokenEntries === 0 });
+  res.json({ source: dbType(), checkedEntries: Number(row.CheckedEntries),
+    brokenEntries: Number(row.BrokenEntries), intact: Number(row.BrokenEntries) === 0 });
 }));
 
 
