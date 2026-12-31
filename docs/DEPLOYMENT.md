@@ -25,7 +25,7 @@ docker compose up --build
 | SIEM console (frontend + API) | http://localhost:3000 |
 | SQL Server 2022 (Developer) | `localhost,1433` |
 | Full 40-table advanced schema | database `SIEM_DB` (auto-installed) |
-| App core tables | database `SIEM_APP` (auto-created) |
+| Console data | database `SIEM_DB` (real 40-table schema, seeded) |
 
 Full guide: [local/README-LOCAL.md](../local/README-LOCAL.md)
 
